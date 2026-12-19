@@ -12,7 +12,8 @@ from starlette.requests import HTTPConnection
 from starlette.responses import Response
 from starlette.types import Receive, Scope, Send
 
-from constants.http import HTTPMethod
+from constants.exception import ExceptionKey
+from constants.http import HTTPMethod, HTTPStatus
 from constants.middleware import MiddlewareHeader, RateLimit
 from dtos.middleware.rate_limit import RateLimitDTO, RateLimitRuleDTO
 from middlewares.abstraction import IMiddleware
@@ -110,7 +111,12 @@ class RateLimitMiddleware(IMiddleware):
                     **self._headers(limit.requests, 0, reset),
                     MiddlewareHeader.RETRY_AFTER: str(reset),
                 }
-                return error_response(429, "TOO_MANY_REQUESTS", RateLimit.MESSAGE, headers=headers), headers
+                return error_response(
+                    HTTPStatus.TOO_MANY_REQUESTS,
+                    ExceptionKey.TOO_MANY_REQUESTS,
+                    RateLimit.MESSAGE,
+                    headers=headers,
+                ), headers
             if tightest is None or remaining < tightest[1]:
                 tightest = (limit.requests, remaining, reset)
         return None, self._headers(*tightest)

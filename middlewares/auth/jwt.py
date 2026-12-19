@@ -6,7 +6,8 @@ import jwt
 from starlette.requests import HTTPConnection
 from starlette.types import Message, Receive, Scope, Send
 
-from constants.http import HTTPMethod
+from constants.exception import ExceptionKey
+from constants.http import HTTPMethod, HTTPStatus
 from constants.middleware.websocket import WebSocketLimit
 from middlewares.abstraction import IMiddleware
 from utilities.jwt import JWTUtility
@@ -81,7 +82,12 @@ class JWTAuthenticationMiddleware(IMiddleware):
 
     @staticmethod
     def _reject(message: str) -> Any:
-        return error_response(401, "UNAUTHORIZED", message, headers={"www-authenticate": "Bearer"})
+        return error_response(
+            HTTPStatus.UNAUTHORIZED,
+            ExceptionKey.UNAUTHORIZED,
+            message,
+            headers={"www-authenticate": "Bearer"},
+        )
 
     @property
     def entity(self) -> str:

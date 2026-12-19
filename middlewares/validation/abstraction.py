@@ -5,6 +5,8 @@ from typing import Any
 
 from starlette.responses import Response
 
+from constants.exception import ExceptionKey
+from constants.http import HTTPStatus
 from middlewares.abstraction import IMiddleware
 from utilities.response import error_response
 
@@ -35,7 +37,7 @@ class IValidationMiddleware(IMiddleware):
             return await call_next(request)
         error = await self.validate_request(request)
         if error:
-            return error_response(422, "UNPROCESSABLE_ENTITY", error)
+            return error_response(HTTPStatus.UNPROCESSABLE_ENTITY, ExceptionKey.UNPROCESSABLE_ENTITY, error)
         response = await call_next(request)
         overrides = type(self).sanitize_response is not IValidationMiddleware.sanitize_response
         # Only JSON is read into memory; files and event streams pass straight through.

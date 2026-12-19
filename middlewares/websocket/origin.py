@@ -5,6 +5,8 @@ from urllib.parse import urlsplit
 from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from constants.exception import ExceptionKey
+from constants.http import HTTPStatus
 from utilities.env import first_env
 from utilities.response import error_response
 from utilities.websocket import refuse_websocket
@@ -23,7 +25,9 @@ class WebSocketOriginMiddleware:
         if scope["type"] != "websocket" or self._allowed(HTTPConnection(scope)):
             await self.app(scope, receive, send)
             return
-        response = error_response(403, "FORBIDDEN", "This website may not connect")
+        response = error_response(
+            HTTPStatus.FORBIDDEN, ExceptionKey.FORBIDDEN, "This website may not connect"
+        )
         await refuse_websocket(response, scope, receive, send)
 
     def _allowed(self, connection: HTTPConnection) -> bool:

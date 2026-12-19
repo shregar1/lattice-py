@@ -9,8 +9,9 @@ class WebSocketLimit(IConstant):
     # Messages one connection may send.
     MESSAGES: Final[RateLimitDTO] = RateLimitDTO(requests=60, window_seconds=10)
 
-    # A browser cannot set headers on a WebSocket. The reference may come in the query string.
+    # A browser cannot set headers on a WebSocket. The reference and device id may come in the query string.
     REFERENCE_PARAM: Final[str] = "reference_urn"
+    DEVICE_PARAM: Final[str] = "device_id"
     # The access token may come as a subprotocol: new WebSocket(url, ["bearer", token]).
     TOKEN_PROTOCOL: Final[str] = "bearer"
 

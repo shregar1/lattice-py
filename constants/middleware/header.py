@@ -7,6 +7,7 @@ class MiddlewareHeader(IConstant):
     TRANSACTION_URN: Final[str] = "x-transaction-urn"
     REFERENCE_URN: Final[str] = "x-reference-urn"
     REQUEST_ID: Final[str] = "x-request-id"
+    DEVICE_ID: Final[str] = "x-device-id"
     RESPONSE_TIME: Final[str] = "x-response-time"
     RATE_LIMIT_LIMIT: Final[str] = "x-ratelimit-limit"
     RATE_LIMIT_REMAINING: Final[str] = "x-ratelimit-remaining"

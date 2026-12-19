@@ -1,9 +1,11 @@
+from constants.exception import ExceptionKey
+from constants.http import HTTPStatus
 from exceptions.http.abstraction import IHTTPException
 
 
 class HTTPException(IHTTPException):
-    key: str = "INTERNAL_SERVER_ERROR"
-    http_status: int = 500
+    key: str = ExceptionKey.INTERNAL_SERVER_ERROR
+    http_status: int = HTTPStatus.INTERNAL_SERVER_ERROR
 
     def __init__(self, message: str) -> None:
         super().__init__(message, key=self.key, code=self.key, status_code=self.http_status)
@@ -14,45 +16,45 @@ class HTTPException(IHTTPException):
 
 
 class BadInputException(HTTPException):
-    key = "BAD_INPUT"
-    http_status = 400
+    key = ExceptionKey.BAD_INPUT
+    http_status = HTTPStatus.BAD_REQUEST
 
 
 class UnauthorizedException(HTTPException):
-    key = "UNAUTHORIZED"
-    http_status = 401
+    key = ExceptionKey.UNAUTHORIZED
+    http_status = HTTPStatus.UNAUTHORIZED
 
 
 class ForbiddenException(HTTPException):
-    key = "FORBIDDEN"
-    http_status = 403
+    key = ExceptionKey.FORBIDDEN
+    http_status = HTTPStatus.FORBIDDEN
 
 
 class NotFoundException(HTTPException):
-    key = "NOT_FOUND"
-    http_status = 404
+    key = ExceptionKey.NOT_FOUND
+    http_status = HTTPStatus.NOT_FOUND
 
 
 class ConflictException(HTTPException):
-    key = "CONFLICT"
-    http_status = 409
+    key = ExceptionKey.CONFLICT
+    http_status = HTTPStatus.CONFLICT
 
 
 class PayloadTooLargeException(HTTPException):
-    key = "PAYLOAD_TOO_LARGE"
-    http_status = 413
+    key = ExceptionKey.PAYLOAD_TOO_LARGE
+    http_status = HTTPStatus.PAYLOAD_TOO_LARGE
 
 
 class UnprocessableEntityException(HTTPException):
-    key = "UNPROCESSABLE_ENTITY"
-    http_status = 422
+    key = ExceptionKey.UNPROCESSABLE_ENTITY
+    http_status = HTTPStatus.UNPROCESSABLE_ENTITY
 
 
 class TooManyRequestsException(HTTPException):
-    key = "TOO_MANY_REQUESTS"
-    http_status = 429
+    key = ExceptionKey.TOO_MANY_REQUESTS
+    http_status = HTTPStatus.TOO_MANY_REQUESTS
 
 
 class BadGatewayException(HTTPException):
-    key = "BAD_GATEWAY"
-    http_status = 502
+    key = ExceptionKey.BAD_GATEWAY
+    http_status = HTTPStatus.BAD_GATEWAY

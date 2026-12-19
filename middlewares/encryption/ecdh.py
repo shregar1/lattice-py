@@ -3,6 +3,8 @@ from typing import Any
 
 from cryptography.exceptions import InvalidTag
 
+from constants.exception import ExceptionKey
+from constants.http import HTTPStatus
 from constants.middleware import MiddlewareHeader
 from middlewares.abstraction import IMiddleware
 from utilities.ecdh import ECDHUtility
@@ -29,7 +31,9 @@ class ECDHDecryptionMiddleware(IMiddleware):
         try:
             decrypted = self.ecdh_utility.decrypt(envelope, public_key)
         except (InvalidTag, ValueError, KeyError, TypeError, AttributeError):
-            return error_response(400, "BAD_INPUT", "The encrypted payload could not be read")
+            return error_response(
+                HTTPStatus.BAD_REQUEST, ExceptionKey.BAD_INPUT, "The encrypted payload could not be read"
+            )
         request._body = json.dumps(decrypted).encode()
         return await call_next(request)
 

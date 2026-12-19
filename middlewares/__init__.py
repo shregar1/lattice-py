@@ -8,6 +8,7 @@ from middlewares.request import (
     RateLimitMiddleware,
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
+    WhitelistMiddleware,
 )
 from middlewares.validation import (
     InjectionValidationMiddleware,
@@ -36,6 +37,7 @@ __all__ = [
     "RequestContextMiddleware",
     "SecretLeakMiddleware",
     "SecurityHeadersMiddleware",
+    "WhitelistMiddleware",
     "WebSocketContextMiddleware",
     "WebSocketExceptionMiddleware",
     "WebSocketMessageMiddleware",
