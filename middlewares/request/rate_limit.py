@@ -9,6 +9,7 @@ from uuid import uuid4
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from constants.middleware import MiddlewareHeader, RateLimit
 from middlewares.abstraction import IMiddleware
 from utilities.env import first_env
 from utilities.request.client import client_ip
@@ -37,13 +38,11 @@ return {allowed, math.max(0, rate - used), reset}
 
 
 class RateLimitMiddleware(IMiddleware):
-    MAX_BUCKETS: int = 8192
-
     def __init__(
         self,
         app: Any,
-        limit: int = 100,
-        window_seconds: float = 60,
+        limit: int = RateLimit.LIMIT,
+        window_seconds: float = RateLimit.WINDOW_SECONDS,
         rules: dict[str, tuple[int, float]] | None = None,
         client: Redis | None = None,
         *args: Any,
@@ -52,11 +51,16 @@ class RateLimitMiddleware(IMiddleware):
         super().__init__(app, *args, **kwargs)
         self.limit = limit
         self.window_seconds = window_seconds
-        # Extra, usually tighter, limits by path pattern: {"/api/v1/auth/*": (5, 60)}.
-        self.rules = rules or {}
+        self.rules = RateLimit.RULES if rules is None else rules
         url = first_env("RATE_LIMIT_REDIS_URL", "REDIS_URL")
         self.client = client or (
-            Redis.from_url(url, socket_timeout=0.15, socket_connect_timeout=0.15) if url else None
+            Redis.from_url(
+                url,
+                socket_timeout=RateLimit.REDIS_TIMEOUT_SECONDS,
+                socket_connect_timeout=RateLimit.REDIS_TIMEOUT_SECONDS,
+            )
+            if url
+            else None
         )
         self._buckets: OrderedDict[str, deque[float]] = OrderedDict()
 
@@ -80,8 +84,8 @@ class RateLimitMiddleware(IMiddleware):
                     return error_response(
                         429,
                         "TOO_MANY_REQUESTS",
-                        "Too many requests. Try again later.",
-                        headers={**self._headers(limit, 0, reset), "retry-after": str(reset)},
+                        RateLimit.MESSAGE,
+                        headers={**self._headers(limit, 0, reset), MiddlewareHeader.RETRY_AFTER: str(reset)},
                     )
                 if tightest is None or remaining < tightest[1]:
                     tightest = (limit, remaining, reset)
@@ -92,9 +96,9 @@ class RateLimitMiddleware(IMiddleware):
     @staticmethod
     def _headers(limit: int, remaining: int, reset: int) -> dict[str, str]:
         return {
-            "x-ratelimit-limit": str(limit),
-            "x-ratelimit-remaining": str(remaining),
-            "x-ratelimit-reset": str(reset),
+            MiddlewareHeader.RATE_LIMIT_LIMIT: str(limit),
+            MiddlewareHeader.RATE_LIMIT_REMAINING: str(remaining),
+            MiddlewareHeader.RATE_LIMIT_RESET: str(reset),
         }
 
     async def _check(self, key: str, limit: int, window: float) -> tuple[bool, int, int]:
@@ -119,7 +123,7 @@ class RateLimitMiddleware(IMiddleware):
         allowed = len(accepted) < limit
         if allowed:
             accepted.append(now)
-        while len(self._buckets) > self.MAX_BUCKETS:
+        while len(self._buckets) > RateLimit.MAX_BUCKETS:
             self._buckets.popitem(last=False)
         oldest = accepted[0] if accepted else now
         return allowed, max(0, limit - len(accepted)), max(1, math.ceil(oldest + window - now))

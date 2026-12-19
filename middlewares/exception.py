@@ -3,13 +3,12 @@ from typing import Any
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from constants.middleware import MiddlewareHeader, UnhandledException
 from startup import logger
 from utilities.response import error_response
 
 
 class ExceptionMiddleware:
-    MESSAGE: str = "Something went wrong on our side. Please try again later."
-
     def __init__(self, app: ASGIApp, *args: Any, **kwargs: Any) -> None:
         self.app = app
 
@@ -37,9 +36,9 @@ class ExceptionMiddleware:
                 raise
             response = error_response(
                 500,
-                "INTERNAL_SERVER_ERROR",
-                self.MESSAGE,
-                headers={"x-transaction-urn": urn} if urn else None,
+                UnhandledException.KEY,
+                UnhandledException.MESSAGE,
+                headers={MiddlewareHeader.TRANSACTION_URN: urn} if urn else None,
                 urn=urn,
                 reference_urn=getattr(state, "reference_urn", None),
             )

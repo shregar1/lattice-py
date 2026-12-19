@@ -3,6 +3,7 @@ from typing import Any
 
 from cryptography.exceptions import InvalidTag
 
+from constants.middleware import MiddlewareHeader
 from middlewares.abstraction import IMiddleware
 from utilities.ecdh import ECDHUtility
 from utilities.response import error_response
@@ -22,7 +23,9 @@ class ECDHDecryptionMiddleware(IMiddleware):
             return await call_next(request)
         if not isinstance(envelope, dict) or envelope.get("encrypted") is not True:
             return await call_next(request)
-        public_key = request.headers.get("x-client-public-key") or envelope.get("client_public_key")
+        public_key = request.headers.get(MiddlewareHeader.CLIENT_PUBLIC_KEY) or envelope.get(
+            "client_public_key"
+        )
         try:
             decrypted = self.ecdh_utility.decrypt(envelope, public_key)
         except (InvalidTag, ValueError, KeyError, TypeError, AttributeError):

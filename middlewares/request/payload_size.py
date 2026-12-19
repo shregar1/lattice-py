@@ -1,5 +1,4 @@
 import fnmatch
-from dataclasses import dataclass, fields, replace
 from typing import Any
 
 from python_multipart.exceptions import FormParserError
@@ -7,46 +6,10 @@ from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from utilities.env import first_env
+from constants.middleware import PayloadSize
+from dtos.middleware.payload import PayloadSizeDTO
+from utilities.env import EnvUtility
 from utilities.response import error_response
-
-KB = 1024
-MB = 1024 * KB
-
-
-@dataclass(frozen=True)
-class PayloadLimits:
-    # JSON, text and URL-encoded bodies.
-    min_body_bytes: int = 0
-    max_body_bytes: int = 1 * MB
-    # Each file, whether it is part of a form or sent as the whole body.
-    min_file_bytes: int = 0
-    max_file_bytes: int = 10 * MB
-    # Files in one multipart form.
-    min_files: int = 0
-    max_files: int = 10
-    # A whole multipart form, with every file and field.
-    min_upload_bytes: int = 0
-    max_upload_bytes: int = 50 * MB
-    # Each text field in a multipart form.
-    max_field_bytes: int = 1 * MB
-    max_header_bytes: int = 16 * KB
-    max_url_bytes: int = 8 * KB
-
-    def __post_init__(self) -> None:
-        for field in fields(self):
-            value = getattr(self, field.name)
-            if not isinstance(value, int) or value < 0:
-                raise ValueError(f"{field.name} must be a whole number of 0 or more")
-        for name in ("body_bytes", "file_bytes", "files", "upload_bytes"):
-            if getattr(self, f"min_{name}") > getattr(self, f"max_{name}"):
-                raise ValueError(f"min_{name} cannot be more than max_{name}")
-
-    @classmethod
-    def from_env(cls) -> "PayloadLimits":
-        # For example PAYLOAD_MAX_FILE_BYTES=20971520.
-        values = {field.name: first_env(f"PAYLOAD_{field.name.upper()}") for field in fields(cls)}
-        return cls(**{name: int(value) for name, value in values.items() if value is not None})
 
 
 class PayloadRejected(Exception):
@@ -66,7 +29,7 @@ class PayloadRejected(Exception):
 
     @staticmethod
     def size(limit: int) -> str:
-        for unit, name in ((MB, "MB"), (KB, "KB")):
+        for unit, name in ((PayloadSize.MB, "MB"), (PayloadSize.KB, "KB")):
             if limit >= unit and limit % unit == 0:
                 return f"{limit // unit} {name}"
         return f"{limit} bytes"
@@ -96,7 +59,7 @@ class BodyCounter:
 
 
 class MultipartCounter(BodyCounter):
-    def __init__(self, limits: PayloadLimits, boundary: bytes) -> None:
+    def __init__(self, limits: PayloadSizeDTO, boundary: bytes) -> None:
         super().__init__("The upload", limits.min_upload_bytes, limits.max_upload_bytes)
         self.limits = limits
         self.files = 0
@@ -180,28 +143,32 @@ class PayloadSizeMiddleware:
     def __init__(
         self,
         app: ASGIApp,
-        limits: PayloadLimits | None = None,
-        rules: dict[str, dict[str, int]] | None = None,
+        limits: PayloadSizeDTO | None = None,
+        rules: dict[str, PayloadSizeDTO] | None = None,
         *args: Any,
         **kwargs: Any,
     ) -> None:
         self.app = app
-        self.limits = limits or PayloadLimits.from_env()
-        # Per-API changes to the global limits, by path or by method and path:
-        # {"POST /api/v1/documents*": {"max_file_bytes": 25 * MB, "min_files": 1}}.
-        # When several match, they are applied in order and the last one wins.
-        self.rules: list[tuple[str, str, dict[str, int]]] = []
-        for target, changes in (rules or {}).items():
-            replace(self.limits, **changes)
+        self.limits = PayloadSize.GLOBAL.merge(limits or self._environment_limits())
+        self.rules: list[tuple[str, str, PayloadSizeDTO]] = []
+        for target, rule in (PayloadSize.RULES if rules is None else rules).items():
+            # Merged once here so that a wrong rule stops the application from starting.
+            self.limits.merge(rule)
             method, _, path = target.rpartition(" ")
-            self.rules.append((method.strip().upper(), path, changes))
+            self.rules.append((method.strip().upper(), path, rule))
 
-    def limits_for(self, method: str, path: str) -> PayloadLimits:
-        changes: dict[str, int] = {}
+    @staticmethod
+    def _environment_limits() -> PayloadSizeDTO:
+        env = EnvUtility()
+        names = PayloadSizeDTO.model_fields
+        return PayloadSizeDTO(**{name: env.get_int(f"PAYLOAD_{name.upper()}") for name in names})
+
+    def limits_for(self, method: str, path: str) -> PayloadSizeDTO:
+        limits = self.limits
         for rule_method, pattern, rule in self.rules:
             if rule_method in ("", method) and fnmatch.fnmatchcase(path, pattern):
-                changes |= rule
-        return replace(self.limits, **changes) if changes else self.limits
+                limits = limits.merge(rule)
+        return limits
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -271,7 +238,7 @@ class PayloadSizeMiddleware:
         return counter
 
     @staticmethod
-    def _counter(content_type: str, limits: PayloadLimits) -> BodyCounter:
+    def _counter(content_type: str, limits: PayloadSizeDTO) -> BodyCounter:
         kind, options = parse_options_header(content_type)
         if kind == b"multipart/form-data" and options.get(b"boundary"):
             return MultipartCounter(limits, options[b"boundary"])

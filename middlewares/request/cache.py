@@ -5,19 +5,17 @@ from typing import Any
 
 from starlette.responses import Response
 
+from constants.middleware import ConditionalCache, MiddlewareHeader
 from middlewares.abstraction import IMiddleware
 
 
 class ConditionalCacheMiddleware(IMiddleware):
-    PRIVATE_HEADERS: tuple[str, ...] = ("authorization", "cookie", "x-api-key")
-    VARY_HEADERS: tuple[str, ...] = ("host", "accept", "accept-encoding", "accept-language", "origin")
-
     def __init__(
         self,
         app: Any,
-        max_age: float = 60,
-        max_entries: int = 500,
-        max_body_bytes: int = 1024 * 1024,
+        max_age: float = ConditionalCache.MAX_AGE_SECONDS,
+        max_entries: int = ConditionalCache.MAX_ENTRIES,
+        max_body_bytes: int = ConditionalCache.MAX_BODY_BYTES,
         *args: Any,
         **kwargs: Any,
     ) -> None:
@@ -33,16 +31,18 @@ class ConditionalCacheMiddleware(IMiddleware):
             self._invalidate(request.url.path)
             return response
         # Signed-in responses are never stored or shared.
-        if request.method != "GET" or any(name in request.headers for name in self.PRIVATE_HEADERS):
+        if request.method != "GET" or any(
+            name in request.headers for name in ConditionalCache.PRIVATE_HEADERS
+        ):
             return await call_next(request)
         key = (
             request.url.path,
             request.url.query,
-            *(request.headers.get(name, "") for name in self.VARY_HEADERS),
+            *(request.headers.get(name, "") for name in ConditionalCache.VARY_HEADERS),
         )
         entry = self._entries.get(key)
         if entry is not None and time.monotonic() - entry[0] < self.max_age:
-            return self._respond(request, entry[1], {**entry[2], "x-cache": "HIT"})
+            return self._respond(request, entry[1], {**entry[2], MiddlewareHeader.CACHE: "HIT"})
         response = await call_next(request)
         if not self._cacheable(response):
             return response

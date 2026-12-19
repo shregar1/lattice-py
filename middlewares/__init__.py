@@ -4,7 +4,6 @@ from middlewares.encryption import ECDHDecryptionMiddleware
 from middlewares.exception import ExceptionMiddleware
 from middlewares.request import (
     ConditionalCacheMiddleware,
-    PayloadLimits,
     PayloadSizeMiddleware,
     RateLimitMiddleware,
     RequestContextMiddleware,
@@ -18,7 +17,6 @@ from middlewares.validation import (
 )
 
 __all__ = [
-    "PayloadLimits",
     "PayloadSizeMiddleware",
     "ConditionalCacheMiddleware",
     "ECDHDecryptionMiddleware",

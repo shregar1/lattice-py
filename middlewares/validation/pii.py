@@ -1,13 +1,12 @@
 import re
 from typing import Any
 
+from constants.middleware import PIIRedaction
 from constants.regex import Regex
 from middlewares.validation.abstraction import IValidationMiddleware
 
 
 class PIIRedactionMiddleware(IValidationMiddleware):
-    REPLACEMENT: str = "[REDACTED_PII]"
-
     def sanitize_response(self, body: Any) -> tuple[Any, list[str]]:
         fields: list[str] = []
         return self._redact(body, fields), fields
@@ -22,7 +21,7 @@ class PIIRedactionMiddleware(IValidationMiddleware):
             return [self._redact(item, fields, path) for item in data]
         if isinstance(data, str) and self._is_pii(data):
             fields.append(path)
-            return self.REPLACEMENT
+            return PIIRedaction.REPLACEMENT
         return data
 
     @staticmethod
