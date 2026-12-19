@@ -1,0 +1,35 @@
+import json
+from typing import Any
+
+from cryptography.exceptions import InvalidTag
+
+from middlewares.abstraction import IMiddleware
+from utilities.ecdh import ECDHUtility
+from utilities.response import error_response
+
+
+class ECDHDecryptionMiddleware(IMiddleware):
+    def __init__(self, app: Any, ecdh_utility: ECDHUtility | None = None, *args: Any, **kwargs: Any) -> None:
+        super().__init__(app, *args, **kwargs)
+        self.ecdh_utility = ecdh_utility or ECDHUtility()
+
+    async def dispatch(self, request: Any, call_next: Any) -> Any:
+        if not request.headers.get("content-type", "").lower().startswith("application/json"):
+            return await call_next(request)
+        try:
+            envelope = json.loads(await request.body())
+        except ValueError:
+            return await call_next(request)
+        if not isinstance(envelope, dict) or envelope.get("encrypted") is not True:
+            return await call_next(request)
+        public_key = request.headers.get("x-client-public-key") or envelope.get("client_public_key")
+        try:
+            decrypted = self.ecdh_utility.decrypt(envelope, public_key)
+        except (InvalidTag, ValueError, KeyError, TypeError, AttributeError):
+            return error_response(400, "BAD_INPUT", "The encrypted payload could not be read")
+        request._body = json.dumps(decrypted).encode()
+        return await call_next(request)
+
+    @property
+    def entity(self) -> str:
+        return type(self).__name__
