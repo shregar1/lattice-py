@@ -17,6 +17,7 @@ class APIDefinition(IAPIConstant):
     #     openapi_extra={},
     #     user_types=[UserType.ADMIN],
     #     size=APISize.DOCUMENT_UPLOAD,
+    #     whitelist=WhitelistConditionDTO(tenant_ids=["tenant-urn"], ips=["10.0.0.0/8"]),
     # )
 
     @property

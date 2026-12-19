@@ -13,6 +13,7 @@ from constants.lookup.user_type import UserType
 from dtos.middleware.abstraction import IMiddlewareDTO
 from dtos.middleware.field import HTTPMethodField, one_of
 from dtos.middleware.payload import PayloadSizeDTO
+from dtos.middleware.whitelist import WhitelistConditionDTO
 from dtos.response.abstraction import IResponseDTO
 
 
@@ -42,6 +43,8 @@ class APIDTO(IMiddlewareDTO):
     user_types: list[Annotated[str, one_of(UserType)]] = Field(min_length=1)
     # Limits left out stay global.
     size: PayloadSizeDTO = Field(default_factory=PayloadSizeDTO)
+    # Only these callers may use the API. Left out, it is not restricted.
+    whitelist: WhitelistConditionDTO | None = None
 
     def matches(self, method: str, path: str) -> bool:
         return method == self.method and _path_pattern(self.path).fullmatch(path) is not None

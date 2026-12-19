@@ -11,7 +11,8 @@ from constants.http import HTTPHeader, HTTPMethod, HTTPStatus
 from constants.middleware import MiddlewareHeader
 from constants.middleware.websocket import WebSocketLimit
 from constants.middleware.whitelist import Whitelist
-from dtos.middleware.whitelist import WhitelistRuleDTO
+from dtos.middleware.api import APIDTO
+from dtos.middleware.whitelist import WhitelistConditionDTO, WhitelistRuleDTO
 from middlewares.abstraction import IMiddleware
 from utilities.request.client import client_ip
 from utilities.response import error_response
@@ -21,10 +22,16 @@ from utilities.websocket import refuse_websocket
 # Add it so that it runs after JWTAuthenticationMiddleware, which finds the user and tenant.
 class WhitelistMiddleware(IMiddleware):
     def __init__(
-        self, app: Any, rules: Sequence[WhitelistRuleDTO] | None = None, *args: Any, **kwargs: Any
+        self,
+        app: Any,
+        rules: Sequence[WhitelistRuleDTO] | None = None,
+        apis: Sequence[APIDTO] | None = None,
+        *args: Any,
+        **kwargs: Any,
     ) -> None:
         super().__init__(app, *args, **kwargs)
         self.rules = tuple(Whitelist.RULES if rules is None else rules)
+        self.apis = tuple(Whitelist.APIS if apis is None else apis)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "websocket":
@@ -41,7 +48,9 @@ class WhitelistMiddleware(IMiddleware):
         return refusal if refusal is not None else await call_next(request)
 
     def _refusal(self, connection: HTTPConnection, method: str) -> Response | None:
-        rules = [rule for rule in self.rules if rule.matches(method, connection.url.path)]
+        path = connection.url.path
+        rules: list[WhitelistConditionDTO] = [rule for rule in self.rules if rule.matches(method, path)]
+        rules += [api.whitelist for api in self.apis if api.whitelist and api.matches(method, path)]
         if not rules:
             return None
         caller = self._caller(connection, method)

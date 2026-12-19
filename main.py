@@ -14,6 +14,7 @@ from middlewares import (
     WebSocketExceptionMiddleware,
     WebSocketMessageMiddleware,
     WebSocketOriginMiddleware,
+    WhitelistMiddleware,
 )
 from startup import logger
 from utilities.response import handle_exception
@@ -24,6 +25,8 @@ app = FastAPI(title=os.getenv("PROJECT_NAME", "lattice-py"))
 app.add_exception_handler(ExceptionLayer, handle_exception)
 
 # The middleware added last runs first.
+# Keep this one first, so it runs after a login middleware has found the user.
+app.add_middleware(WhitelistMiddleware)
 app.add_middleware(WebSocketMessageMiddleware)
 app.add_middleware(WebSocketOriginMiddleware)
 app.add_middleware(WebSocketContextMiddleware)
