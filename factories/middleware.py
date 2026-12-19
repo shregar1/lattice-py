@@ -5,9 +5,9 @@ from middlewares import IMiddleware
 from middlewares.auth.jwt import JWTAuthenticationMiddleware
 from middlewares.encryption.ecdh import ECDHDecryptionMiddleware
 from middlewares.exception import ExceptionMiddleware
-from middlewares.request.body_size import BodySizeLimitMiddleware
 from middlewares.request.cache import ConditionalCacheMiddleware
 from middlewares.request.context import RequestContextMiddleware
+from middlewares.request.payload_size import PayloadSizeMiddleware
 from middlewares.request.rate_limit import RateLimitMiddleware
 from middlewares.request.security_headers import SecurityHeadersMiddleware
 from middlewares.validation.injection import InjectionValidationMiddleware
@@ -18,7 +18,7 @@ from middlewares.validation.secret_leak import SecretLeakMiddleware
 class MiddlewareFactory(IFactory[IMiddleware]):
     def registry(self) -> dict[str, type[Any]]:
         return {
-            "BodySizeLimitMiddleware": BodySizeLimitMiddleware,
+            "PayloadSizeMiddleware": PayloadSizeMiddleware,
             "ConditionalCacheMiddleware": ConditionalCacheMiddleware,
             "ECDHDecryptionMiddleware": ECDHDecryptionMiddleware,
             "ExceptionMiddleware": ExceptionMiddleware,

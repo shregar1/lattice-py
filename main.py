@@ -6,8 +6,8 @@ from fastapi import FastAPI
 
 from abstractions import ExceptionLayer
 from middlewares import (
-    BodySizeLimitMiddleware,
     ExceptionMiddleware,
+    PayloadSizeMiddleware,
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
 )
@@ -20,7 +20,12 @@ app = FastAPI(title=os.getenv("PROJECT_NAME", "lattice-py"))
 app.add_exception_handler(ExceptionLayer, handle_exception)
 
 # The middleware added last runs first.
-app.add_middleware(BodySizeLimitMiddleware)
+app.add_middleware(
+    PayloadSizeMiddleware,
+    # Limits for single APIs. Everything else uses the global PAYLOAD_* settings.
+    # "POST /api/v1/documents*": {"max_file_bytes": 25 * 1024 * 1024, "min_files": 1},
+    rules={},
+)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestContextMiddleware)
 # Keep this one last, so it also catches errors raised by the other middlewares.

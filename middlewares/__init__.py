@@ -3,8 +3,9 @@ from middlewares.auth import JWTAuthenticationMiddleware
 from middlewares.encryption import ECDHDecryptionMiddleware
 from middlewares.exception import ExceptionMiddleware
 from middlewares.request import (
-    BodySizeLimitMiddleware,
     ConditionalCacheMiddleware,
+    PayloadLimits,
+    PayloadSizeMiddleware,
     RateLimitMiddleware,
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
@@ -17,7 +18,8 @@ from middlewares.validation import (
 )
 
 __all__ = [
-    "BodySizeLimitMiddleware",
+    "PayloadLimits",
+    "PayloadSizeMiddleware",
     "ConditionalCacheMiddleware",
     "ECDHDecryptionMiddleware",
     "ExceptionMiddleware",
