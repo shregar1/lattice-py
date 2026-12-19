@@ -21,37 +21,33 @@ from utilities.llm import (
 )
 
 
-class LLMFactory(IFactory):
-    PROVIDERS: dict[str, type[ILLMUtility]] = {
-        provider.provider: provider
-        for provider in (
-            AzureOpenAILLMUtility,
-            ClaudeLLMUtility,
-            DeepSeekLLMUtility,
-            GeminiLLMUtility,
-            GLMLLMUtility,
-            GrokLLMUtility,
-            KimiLLMUtility,
-            MiniMaxLLMUtility,
-            NemotronLLMUtility,
-            OpenAILLMUtility,
-            OpenRouterLLMUtility,
-            VercelGatewayLLMUtility,
-            XiaomiLLMUtility,
-        )
-    }
+class LLMFactory(IFactory[ILLMUtility]):
+    def registry(self) -> dict[str, type[Any]]:
+        return {
+            provider.provider: provider
+            for provider in (
+                AzureOpenAILLMUtility,
+                ClaudeLLMUtility,
+                DeepSeekLLMUtility,
+                GeminiLLMUtility,
+                GLMLLMUtility,
+                GrokLLMUtility,
+                KimiLLMUtility,
+                MiniMaxLLMUtility,
+                NemotronLLMUtility,
+                OpenAILLMUtility,
+                OpenRouterLLMUtility,
+                VercelGatewayLLMUtility,
+                XiaomiLLMUtility,
+            )
+        }
 
     def get_instance(self, key: str, *args: Any, **kwargs: Any) -> ILLMUtility:
         # A key is "provider" or "provider:model".
         name, _, model = key.partition(":")
-        provider = self.PROVIDERS.get(name.strip().lower())
-        if provider is None:
-            raise ValueError(
-                f"Unknown LLM provider '{name}'. Use one of: {', '.join(sorted(self.PROVIDERS))}"
-            )
         if model.strip():
             kwargs["model"] = model.strip()
-        return provider(*args, **kwargs)
+        return super().get_instance(name, *args, **kwargs)
 
     def get_default(self, primary: str | None = None, fallbacks: str | None = None) -> ILLMUtility:
         primary = primary or first_env("LLM_PROVIDER", default="claude")
@@ -59,7 +55,3 @@ class LLMFactory(IFactory):
         keys = [primary, *(key.strip() for key in fallbacks.split(",") if key.strip())]
         providers = [self.get_instance(key) for key in keys]
         return providers[0] if len(providers) == 1 else FallbackLLMUtility(providers)
-
-    @property
-    def entity(self) -> str:
-        return type(self).__name__
