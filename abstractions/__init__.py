@@ -1,4 +1,5 @@
 from abstractions.abstraction import ILayer
+from abstractions.agent import AgentLayer
 from abstractions.configuration import ConfigurationLayer
 from abstractions.constant import ConstantLayer
 from abstractions.controller import ControllerLayer
@@ -16,6 +17,7 @@ from abstractions.service import ServiceLayer
 from abstractions.utility import UtilityLayer
 
 __all__ = [
+    "AgentLayer",
     "ConfigurationLayer",
     "ConstantLayer",
     "ControllerLayer",

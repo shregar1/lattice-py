@@ -18,6 +18,7 @@ make run
 
 | Layer | Base class | Interface |
 |---|---|---|
+| `agents/` | `AgentLayer` | `IAgent` |
 | `configurations/` | `ConfigurationLayer` | `IConfiguration` |
 | `constants/` | `ConstantLayer` | `IConstant` |
 | `controllers/` | `ControllerLayer` | `IController` |
