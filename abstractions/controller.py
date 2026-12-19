@@ -5,6 +5,7 @@ from typing import Any
 from fastapi import APIRouter
 
 from abstractions.abstraction import ILayer
+from abstractions.router import API_ATTRIBUTE, add_api, with_status
 
 
 class ControllerLayer(ILayer, ABC):
@@ -20,11 +21,17 @@ class ControllerLayer(ILayer, ABC):
     @classmethod
     def register(cls, router: APIRouter) -> None:
         # Each request gets its own controller, so request context is never shared.
+        definition, dependencies = getattr(cls.handle, API_ATTRIBUTE, (None, ()))
+
         async def endpoint(**kwargs: Any) -> Any:
-            return await cls().handle(**kwargs)
+            response = await cls().handle(**kwargs)
+            return with_status(response, definition.status_code) if definition else response
 
         signature = inspect.signature(cls.handle, eval_str=True)
         endpoint.__signature__ = signature.replace(parameters=list(signature.parameters.values())[1:])
+        if definition is not None:
+            add_api(router, endpoint, cls.__name__, definition, dependencies)
+            return
         router.add_api_route(
             cls.path,
             endpoint,

@@ -5,6 +5,7 @@ from typing import Any
 
 from starlette.responses import Response
 
+from constants.http import HTTPMethod
 from constants.middleware import ConditionalCache, MiddlewareHeader
 from middlewares.abstraction import IMiddleware
 
@@ -26,12 +27,12 @@ class ConditionalCacheMiddleware(IMiddleware):
         self._entries: OrderedDict[tuple[str, ...], tuple[float, bytes, dict[str, str]]] = OrderedDict()
 
     async def dispatch(self, request: Any, call_next: Any) -> Any:
-        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        if request.method not in {HTTPMethod.GET, HTTPMethod.HEAD, HTTPMethod.OPTIONS}:
             response = await call_next(request)
             self._invalidate(request.url.path)
             return response
         # Signed-in responses are never stored or shared.
-        if request.method != "GET" or any(
+        if request.method != HTTPMethod.GET or any(
             name in request.headers for name in ConditionalCache.PRIVATE_HEADERS
         ):
             return await call_next(request)

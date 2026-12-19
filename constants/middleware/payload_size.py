@@ -1,7 +1,8 @@
 from typing import Final
 
 from constants.abstraction import IConstant
-from dtos.middleware.payload.size import PayloadSizeDTO
+from dtos.middleware.api import APIDTO
+from dtos.middleware.payload import PayloadSizeDTO
 
 
 class PayloadSize(IConstant):
@@ -23,11 +24,9 @@ class PayloadSize(IConstant):
         max_url_bytes=8 * KB,
     )
 
-    # Limits for single APIs, by path or by method and path. Anything left out stays global.
-    # When several rules match, the last one wins.
-    # "POST /api/v1/documents*": PayloadSizeDTO(max_file_bytes=25 * MB, min_files=1),
-    # "/api/v1/notes": PayloadSizeDTO(min_body_bytes=10),
-    RULES: Final[dict[str, PayloadSizeDTO]] = {}
+    # Definitions whose size is enforced, such as APIDefinition.DOCUMENT_UPLOAD.
+    # Limits a definition leaves out stay global. When several match, the last one wins.
+    RULES: Final[tuple[APIDTO, ...]] = ()
 
     @property
     def entity(self) -> str:

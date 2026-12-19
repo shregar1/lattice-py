@@ -1,7 +1,7 @@
 from functools import lru_cache
 from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
 
-from starlette.requests import Request
+from starlette.requests import HTTPConnection
 
 from utilities.env import first_env
 
@@ -11,7 +11,7 @@ def _networks(config: str) -> tuple[IPv4Network | IPv6Network, ...]:
     return tuple(ip_network(part.strip()) for part in config.split(",") if part.strip())
 
 
-def client_ip(request: Request) -> str:
+def client_ip(request: HTTPConnection) -> str:
     try:
         peer = ip_address(request.client.host if request.client else "")
     except ValueError:

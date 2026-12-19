@@ -13,6 +13,10 @@ from middlewares.request.security_headers import SecurityHeadersMiddleware
 from middlewares.validation.injection import InjectionValidationMiddleware
 from middlewares.validation.pii import PIIRedactionMiddleware
 from middlewares.validation.secret_leak import SecretLeakMiddleware
+from middlewares.websocket.context import WebSocketContextMiddleware
+from middlewares.websocket.exception import WebSocketExceptionMiddleware
+from middlewares.websocket.message import WebSocketMessageMiddleware
+from middlewares.websocket.origin import WebSocketOriginMiddleware
 
 
 class MiddlewareFactory(IFactory[IMiddleware]):
@@ -29,4 +33,8 @@ class MiddlewareFactory(IFactory[IMiddleware]):
             "RequestContextMiddleware": RequestContextMiddleware,
             "SecretLeakMiddleware": SecretLeakMiddleware,
             "SecurityHeadersMiddleware": SecurityHeadersMiddleware,
+            "WebSocketContextMiddleware": WebSocketContextMiddleware,
+            "WebSocketExceptionMiddleware": WebSocketExceptionMiddleware,
+            "WebSocketMessageMiddleware": WebSocketMessageMiddleware,
+            "WebSocketOriginMiddleware": WebSocketOriginMiddleware,
         }

@@ -1,19 +1,25 @@
-import fnmatch
 import math
 import time
 from collections import OrderedDict, deque
+from collections.abc import Sequence
 from hashlib import sha256
 from typing import Any
 from uuid import uuid4
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
+from starlette.requests import HTTPConnection
+from starlette.responses import Response
+from starlette.types import Receive, Scope, Send
 
+from constants.http import HTTPMethod
 from constants.middleware import MiddlewareHeader, RateLimit
+from dtos.middleware.rate_limit import RateLimitDTO, RateLimitRuleDTO
 from middlewares.abstraction import IMiddleware
 from utilities.env import first_env
 from utilities.request.client import client_ip
 from utilities.response import error_response
+from utilities.websocket import refuse_websocket
 
 # Sliding window log: one sorted-set entry per accepted request, scored in microseconds.
 # Redis time is used so limits stay consistent across workers.
@@ -41,17 +47,15 @@ class RateLimitMiddleware(IMiddleware):
     def __init__(
         self,
         app: Any,
-        limit: int = RateLimit.LIMIT,
-        window_seconds: float = RateLimit.WINDOW_SECONDS,
-        rules: dict[str, tuple[int, float]] | None = None,
+        limit: RateLimitDTO = RateLimit.GLOBAL,
+        rules: Sequence[RateLimitRuleDTO] | None = None,
         client: Redis | None = None,
         *args: Any,
         **kwargs: Any,
     ) -> None:
         super().__init__(app, *args, **kwargs)
         self.limit = limit
-        self.window_seconds = window_seconds
-        self.rules = RateLimit.RULES if rules is None else rules
+        self.rules = tuple(RateLimit.RULES if rules is None else rules)
         url = first_env("RATE_LIMIT_REDIS_URL", "REDIS_URL")
         self.client = client or (
             Redis.from_url(
@@ -64,34 +68,52 @@ class RateLimitMiddleware(IMiddleware):
         )
         self._buckets: OrderedDict[str, deque[float]] = OrderedDict()
 
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "websocket":
+            await super().__call__(scope, receive, send)
+            return
+        # Counts connections. WebSocketMessageMiddleware counts the messages.
+        refusal, _ = await self._consume(HTTPConnection(scope), HTTPMethod.WEBSOCKET)
+        if refusal is not None:
+            await refuse_websocket(refusal, scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
     async def dispatch(self, request: Any, call_next: Any) -> Any:
-        callers = [f"ip:{client_ip(request)}"]
+        refusal, headers = await self._consume(request, request.method)
+        if refusal is not None:
+            return refusal
+        response = await call_next(request)
+        response.headers.update(headers)
+        return response
+
+    async def _consume(self, request: HTTPConnection, method: str) -> tuple[Response | None, dict[str, str]]:
+        ip = client_ip(request)
         # Present only when the authentication middleware runs before this one.
         user = getattr(request.state, "user_urn", None)
-        if user:
-            callers.append(f"user:{user}")
-        budgets: list[tuple[str, int, float]] = [("api", self.limit, self.window_seconds)]
-        budgets += [
-            (pattern, limit, window)
-            for pattern, (limit, window) in self.rules.items()
-            if fnmatch.fnmatch(request.url.path, pattern)
-        ]
+        budgets: list[tuple[str, RateLimitDTO]] = []
+
+        def budget(name: str, limit: RateLimitDTO, account_limit: RateLimitDTO | None = None) -> None:
+            budgets.append((f"{name}:ip:{ip}", limit))
+            if user:
+                budgets.append((f"{name}:user:{user}", account_limit or limit))
+
+        budget("api", self.limit)
+        for rule in self.rules:
+            if rule.matches(method, request.url.path):
+                budget(rule.name, rule.limit, rule.account_limit)
         tightest: tuple[int, int, int] | None = None
-        for name, limit, window in budgets:
-            for caller in callers:
-                allowed, remaining, reset = await self._check(f"{name}:{caller}", limit, window)
-                if not allowed:
-                    return error_response(
-                        429,
-                        "TOO_MANY_REQUESTS",
-                        RateLimit.MESSAGE,
-                        headers={**self._headers(limit, 0, reset), MiddlewareHeader.RETRY_AFTER: str(reset)},
-                    )
-                if tightest is None or remaining < tightest[1]:
-                    tightest = (limit, remaining, reset)
-        response = await call_next(request)
-        response.headers.update(self._headers(*tightest))
-        return response
+        for key, limit in budgets:
+            allowed, remaining, reset = await self._check(key, limit.requests, limit.window_seconds)
+            if not allowed:
+                headers = {
+                    **self._headers(limit.requests, 0, reset),
+                    MiddlewareHeader.RETRY_AFTER: str(reset),
+                }
+                return error_response(429, "TOO_MANY_REQUESTS", RateLimit.MESSAGE, headers=headers), headers
+            if tightest is None or remaining < tightest[1]:
+                tightest = (limit.requests, remaining, reset)
+        return None, self._headers(*tightest)
 
     @staticmethod
     def _headers(limit: int, remaining: int, reset: int) -> dict[str, str]:

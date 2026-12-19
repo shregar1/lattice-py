@@ -15,6 +15,12 @@ from middlewares.validation import (
     PIIRedactionMiddleware,
     SecretLeakMiddleware,
 )
+from middlewares.websocket import (
+    WebSocketContextMiddleware,
+    WebSocketExceptionMiddleware,
+    WebSocketMessageMiddleware,
+    WebSocketOriginMiddleware,
+)
 
 __all__ = [
     "PayloadSizeMiddleware",
@@ -30,4 +36,8 @@ __all__ = [
     "RequestContextMiddleware",
     "SecretLeakMiddleware",
     "SecurityHeadersMiddleware",
+    "WebSocketContextMiddleware",
+    "WebSocketExceptionMiddleware",
+    "WebSocketMessageMiddleware",
+    "WebSocketOriginMiddleware",
 ]

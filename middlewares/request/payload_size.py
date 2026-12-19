@@ -1,4 +1,4 @@
-import fnmatch
+from collections.abc import Sequence
 from typing import Any
 
 from python_multipart.exceptions import FormParserError
@@ -6,8 +6,9 @@ from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from constants.http import HTTPMethod
 from constants.middleware import PayloadSize
-from dtos.middleware.payload import PayloadSizeDTO
+from dtos.middleware import APIDTO, PayloadSizeDTO
 from utilities.env import EnvUtility
 from utilities.response import error_response
 
@@ -138,24 +139,22 @@ class MultipartCounter(BodyCounter):
 
 
 class PayloadSizeMiddleware:
-    BODY_METHODS: frozenset[str] = frozenset({"POST", "PUT", "PATCH"})
+    BODY_METHODS: frozenset[str] = frozenset({HTTPMethod.POST, HTTPMethod.PUT, HTTPMethod.PATCH})
 
     def __init__(
         self,
         app: ASGIApp,
         limits: PayloadSizeDTO | None = None,
-        rules: dict[str, PayloadSizeDTO] | None = None,
+        rules: Sequence[APIDTO] | None = None,
         *args: Any,
         **kwargs: Any,
     ) -> None:
         self.app = app
         self.limits = PayloadSize.GLOBAL.merge(limits or self._environment_limits())
-        self.rules: list[tuple[str, str, PayloadSizeDTO]] = []
-        for target, rule in (PayloadSize.RULES if rules is None else rules).items():
+        self.rules = tuple(PayloadSize.RULES if rules is None else rules)
+        for rule in self.rules:
             # Merged once here so that a wrong rule stops the application from starting.
-            self.limits.merge(rule)
-            method, _, path = target.rpartition(" ")
-            self.rules.append((method.strip().upper(), path, rule))
+            self.limits.merge(rule.size)
 
     @staticmethod
     def _environment_limits() -> PayloadSizeDTO:
@@ -165,9 +164,9 @@ class PayloadSizeMiddleware:
 
     def limits_for(self, method: str, path: str) -> PayloadSizeDTO:
         limits = self.limits
-        for rule_method, pattern, rule in self.rules:
-            if rule_method in ("", method) and fnmatch.fnmatchcase(path, pattern):
-                limits = limits.merge(rule)
+        for rule in self.rules:
+            if rule.matches(method, path):
+                limits = limits.merge(rule.size)
         return limits
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
