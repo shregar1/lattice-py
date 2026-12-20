@@ -21,20 +21,19 @@ from utilities.hmac import HMACUtility
 from utilities.jwt import JWTUtility
 from utilities.llm.abstraction import ILLMUtility
 from utilities.llm.claude import ClaudeLLMUtility
+from utilities.llm.deepseek import DeepSeekLLMUtility
 from utilities.llm.fallback import FallbackLLMUtility
 from utilities.llm.gemini import GeminiLLMUtility
+from utilities.llm.glm import GLMLLMUtility
+from utilities.llm.grok import GrokLLMUtility
+from utilities.llm.herogpu import HeroGPULLMUtility
+from utilities.llm.kimi import KimiLLMUtility
+from utilities.llm.minimax import MiniMaxLLMUtility
+from utilities.llm.nvidia import NvidiaLLMUtility
 from utilities.llm.openai import AzureOpenAILLMUtility, OpenAILLMUtility
-from utilities.llm.openai_compatible import (
-    DeepSeekLLMUtility,
-    GLMLLMUtility,
-    GrokLLMUtility,
-    KimiLLMUtility,
-    MiniMaxLLMUtility,
-    NemotronLLMUtility,
-    OpenRouterLLMUtility,
-    VercelGatewayLLMUtility,
-    XiaomiLLMUtility,
-)
+from utilities.llm.openrouter import OpenRouterLLMUtility
+from utilities.llm.vercel import VercelGatewayLLMUtility
+from utilities.llm.xiaomi import XiaomiLLMUtility
 from utilities.master_key import MasterKeyUtility
 from utilities.messaging.slack import SlackMessagingUtility
 from utilities.messaging.teams import TeamsMessagingUtility
@@ -82,6 +81,7 @@ class UtilityFactory(IFactory[UtilityLayer]):
             Utility.HEX_OTP: HexOTPUtility,
             Utility.HMAC: HMACUtility,
             Utility.JWT: JWTUtility,
+            Utility.HEROGPU_LLM: HeroGPULLMUtility,
             Utility.KIMI_LLM: KimiLLMUtility,
             Utility.MASTER_KEY: MasterKeyUtility,
             Utility.MESSAGING_SLACK: SlackMessagingUtility,
@@ -90,7 +90,7 @@ class UtilityFactory(IFactory[UtilityLayer]):
             Utility.MESSAGING_WHATSAPP: WhatsAppMessagingUtility,
             Utility.MINIMAX_LLM: MiniMaxLLMUtility,
             Utility.MONGO_DATABASE: MongoDatabaseUtility,
-            Utility.NEMOTRON_LLM: NemotronLLMUtility,
+            Utility.NVIDIA_LLM: NvidiaLLMUtility,
             Utility.OPENAI_LLM: OpenAILLMUtility,
             Utility.OPENROUTER_LLM: OpenRouterLLMUtility,
             Utility.PASSPHRASE_OTP: PassphraseOTPUtility,

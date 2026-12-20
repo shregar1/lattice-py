@@ -7,7 +7,7 @@ from constants.layer.utility import Utility
 from constants.llm import LLMProvider
 from dependencies.utility import UtilityDependency
 from services.llm.abstraction import ILLMClientService
-from utilities.llm.openai_compatible import OpenRouterLLMUtility
+from utilities.llm.openrouter import OpenRouterLLMUtility
 
 
 # One key for the models of many providers: "anthropic/claude-opus-5.5".

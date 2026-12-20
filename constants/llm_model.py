@@ -141,6 +141,13 @@ class LLMModels(IConstant):
         client_provider=LLMProvider.OPENAI,
         model_type=ModelType.TEXT_TO_IMAGE,
     )
+    # herogpu
+    HEROGPU_ZLM_V1_IAB_CLASSIFY_EDGE: Final[ModelDTO] = ModelDTO(
+        model_provider=ModelProvider.HEROGPU,
+        code="zlm-v1-iab-classify-edge",
+        client_provider=LLMProvider.HEROGPU,
+        model_type=ModelType.CLASSIFICATION,
+    )
     # openrouter
     OPENROUTER_CLAUDE_FABLE_5_2: Final[ModelDTO] = ModelDTO(
         model_provider=ModelProvider.ANTHROPIC,

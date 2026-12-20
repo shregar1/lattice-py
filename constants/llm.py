@@ -6,6 +6,7 @@ from constants.abstraction import IConstant
 # Who we call: each has a client in services/llm.
 class LLMProvider(IConstant):
     ANTHROPIC: Final[str] = "anthropic"
+    HEROGPU: Final[str] = "herogpu"
     OPENAI: Final[str] = "openai"
     OPENROUTER: Final[str] = "openrouter"
     VERCEL: Final[str] = "vercel"
@@ -25,6 +26,7 @@ class ModelProvider(IConstant):
     DEEPSEEK: Final[str] = "deepseek"
     ELEVENLABS: Final[str] = "elevenlabs"
     GOOGLE: Final[str] = "google"
+    HEROGPU: Final[str] = "herogpu"
     KLING: Final[str] = "kling"
     META: Final[str] = "meta"
     MICROSOFT: Final[str] = "microsoft"
@@ -47,6 +49,7 @@ class ModelProvider(IConstant):
 # What a model does.
 class ModelType(IConstant):
     TEXT: Final[str] = "text"
+    CLASSIFICATION: Final[str] = "classification"
     DECISION: Final[str] = "decision"
     EMBEDDING: Final[str] = "embedding"
     RERANKING: Final[str] = "reranking"

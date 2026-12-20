@@ -7,7 +7,7 @@ from constants.layer.utility import Utility
 from constants.llm import LLMProvider
 from dependencies.utility import UtilityDependency
 from services.llm.abstraction import ILLMClientService
-from utilities.llm.openai_compatible import VercelGatewayLLMUtility
+from utilities.llm.vercel import VercelGatewayLLMUtility
 
 
 # The AI Gateway of Vercel: one key for the models of many providers.
