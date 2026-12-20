@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -9,7 +9,9 @@ from sqlalchemy import (
     Select,
     TextClause,
     Uuid,
+    and_,
     func,
+    literal,
     not_,
     select,
     update,
@@ -18,11 +20,14 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.sql import visitors
 
 from abstractions.repository import RepositoryLayer
+from constants.exception import ExceptionMessage
 from constants.layer.utility import Utility
 from dependencies.utility import UtilityDependency
 from dtos.abstraction import IDTO
+from exceptions.http.errors import ForbiddenException
 from models.abstraction import IModel
 from utilities.database.postgres import PostgresDatabaseUtility
+from utilities.request.context import get_request_context
 
 
 # For a table in Postgres. Pass the table's own model as model, and any others it joins by name.
@@ -41,6 +46,41 @@ class IRepository(RepositoryLayer):
             raise TypeError(f"{model.__name__} needs a __tablename__")
         self.model = model
         self.postgres_database = postgres_database
+
+    # Says whose a row is, for tables that hold personal records. None: the table is not personal.
+    # A read passes the columns of the table, and a write the values about to be saved.
+    def _belongs_to(self, row: Mapping[str, Any], user_urn: str) -> ColumnElement[bool] | None:
+        return None
+
+    # Who may change a row. Some tables can be read by more people than may change them.
+    def _editable_by(self, row: Mapping[str, Any], user_urn: str) -> ColumnElement[bool] | None:
+        return self._belongs_to(row, user_urn)
+
+    # Nobody is signed in while signing in or registering, nor in a worker, so no rule applies.
+    def _rule(
+        self,
+        allows: Callable[..., ColumnElement[bool] | None],
+        row: Mapping[str, Any] | None = None,
+    ) -> list[ColumnElement[bool]]:
+        user_urn = get_request_context("user_urn")
+        if not user_urn:
+            return []
+        rule = allows(self.model.__table__.c if row is None else row, str(user_urn))
+        return [] if rule is None else [rule]
+
+    # Stops a row being saved for somebody else.
+    async def _assert_editable(self, values: Mapping[str, Any]) -> None:
+        row = {
+            column.name: literal(values.get(column.name), column.type.kind)
+            for column in self.model.__table__.c
+        }
+        rule = self._rule(self._editable_by, row)
+        if not rule:
+            return
+        async with self.postgres_database.transaction() as connection:
+            allowed = (await connection.execute(select(and_(*rule)))).scalar_one()
+        if not allowed:
+            raise ForbiddenException(ExceptionMessage.FORBIDDEN)
 
     # Rows come back as the model, or as output when the query picks other columns.
     async def run_query(self, query: Executable, output: type[IDTO] | None = None) -> list[Any]:
@@ -72,7 +112,8 @@ class IRepository(RepositoryLayer):
 
     async def _find(self, column: str, value: Any) -> Any | None:
         table = self.model.__table__
-        query = select(table).where(table.c[column] == value).limit(1)
+        conditions = [table.c[column] == value, *self._rule(self._belongs_to)]
+        query = select(table).where(*conditions).limit(1)
         rows = await self.run_query(
             query=query,
         )
@@ -81,7 +122,8 @@ class IRepository(RepositoryLayer):
     # Reads the latest row and keeps others from changing it until the open transaction ends.
     async def lock(self, entity_id: int) -> Any | None:
         table = self.model.__table__
-        query = select(table).where(table.c.id == entity_id).with_for_update()
+        conditions = [table.c.id == entity_id, *self._rule(self._belongs_to)]
+        query = select(table).where(*conditions).with_for_update()
         rows = await self.run_query(
             query=query,
         )
@@ -90,7 +132,7 @@ class IRepository(RepositoryLayer):
     # Writes only these fields, so a None clears one. Returns None when the row is gone.
     async def patch(self, entity_id: int, values: dict[str, Any]) -> Any | None:
         table = self.model.__table__
-        conditions = [table.c.id == entity_id]
+        conditions = [table.c.id == entity_id, *self._rule(self._editable_by)]
         if "is_deleted" in table.c:
             conditions.append(not_(table.c.is_deleted))
         query = update(table).where(*conditions).values(values).returning(*table.c)
@@ -102,6 +144,7 @@ class IRepository(RepositoryLayer):
     # For a table with one row per owner. Only the given fields change, and a deleted row comes back.
     async def save_for_owner(self, owner: str, owner_id: int, values: dict[str, Any]) -> Any:
         table = self.model.__table__
+        await self._assert_editable(values={owner: owner_id, **values})
         statement = insert(table).values(
             {owner: owner_id, **values},
         )
