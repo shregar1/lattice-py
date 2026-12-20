@@ -21,8 +21,8 @@ from mcp_server.auth import GrantToken, SignInProvider
 from mcp_server.backend import Backend
 from mcp_server.sign_in import SignInPage
 from mcp_server.tools import ToolCatalog
-from utilities.agent_key import AgentKeyUtility
 from utilities.agent_tool import AgentToolUtility
+from utilities.key import KeyUtility
 
 
 # Gives one agent's tools to AI apps over MCP. Run one server for each agent.
@@ -91,7 +91,7 @@ class MCPServer:
         # Better to stop here than to have every call refused later.
         config = configuration.config
         credential = config.agents.get(self.setting.agent)
-        key_utility = AgentKeyUtility()
+        key_utility = KeyUtility()
         if credential is None or config.mcp_key_hash is None:
             raise RuntimeError(f"{self.setting.agent} is not in configs/auth/agent/config.json")
         if not key_utility.matches(key=self.setting.agent_key, key_hash=credential.key_hash):

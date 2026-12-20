@@ -2,9 +2,9 @@ import sys
 
 from dtos.simulation import CaseResultDTO
 from main import app
-from scripts.simulation.client import SimulationClient
 from scripts.simulation.journeys import JOURNEYS
 from scripts.simulation.runner import SimulationRunner
+from utilities.simulation.client import SimulationClient
 
 
 # Calls the app in memory. Point DATABASE_URL at a throwaway database first: the calls really write.

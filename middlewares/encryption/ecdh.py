@@ -7,7 +7,7 @@ from constants.exception import ExceptionKey
 from constants.http import HTTPStatus
 from constants.middleware import MiddlewareHeader
 from middlewares.abstraction import IMiddleware
-from utilities.ecdh import ECDHUtility
+from utilities.crypto.ecdh import ECDHUtility
 from utilities.response import error_response
 
 

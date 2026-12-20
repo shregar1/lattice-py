@@ -4,7 +4,7 @@ from constants.layer.abstraction import ILayerConstant
 
 
 class Utility(ILayerConstant):
-    AGENT_KEY: Final[str] = "AGENT_KEY"
+    KEY: Final[str] = "KEY"
     AGENT_TOOL: Final[str] = "AGENT_TOOL"
     ALPHABETIC_OTP: Final[str] = "ALPHABETIC_OTP"
     ALPHANUMERIC_OTP: Final[str] = "ALPHANUMERIC_OTP"

@@ -3,22 +3,22 @@ from typing import Any
 from abstractions.utility import UtilityLayer
 from constants.layer.utility import Utility
 from factories.abstraction import IFactory
-from utilities.agent_key import AgentKeyUtility
 from utilities.agent_tool import AgentToolUtility
 from utilities.blacklist import BlacklistUtility
 from utilities.bytes import BytesUtility
 from utilities.crypto import CryptoUtility
+from utilities.crypto.ecdh import ECDHUtility
+from utilities.crypto.fernet import FernetCryptoUtility
 from utilities.database.mongo import MongoDatabaseUtility
 from utilities.database.postgres import PostgresDatabaseUtility
-from utilities.ecdh import ECDHUtility
 from utilities.email.sendgrid import SendGridEmailUtility
 from utilities.email.smtp import SMTPEmailUtility
 from utilities.env import EnvUtility, first_env
 from utilities.faker import FakerUtility
-from utilities.fernet import FernetCryptoUtility
 from utilities.hashing import HashingUtility
 from utilities.hmac import HMACUtility
 from utilities.jwt import JWTUtility
+from utilities.key import KeyUtility
 from utilities.llm.abstraction import ILLMUtility
 from utilities.llm.claude import ClaudeLLMUtility
 from utilities.llm.deepseek import DeepSeekLLMUtility
@@ -58,7 +58,7 @@ from utilities.webhook import WebhookUtility
 class UtilityFactory(IFactory[UtilityLayer]):
     def registry(self) -> dict[str, type[Any]]:
         return {
-            Utility.AGENT_KEY: AgentKeyUtility,
+            Utility.KEY: KeyUtility,
             Utility.AGENT_TOOL: AgentToolUtility,
             Utility.ALPHABETIC_OTP: AlphabeticOTPUtility,
             Utility.ALPHANUMERIC_OTP: AlphanumericOTPUtility,

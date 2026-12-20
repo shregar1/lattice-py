@@ -7,8 +7,8 @@ from typing import Any, Final
 from constants.api.definition import APIDefinition
 from dtos.middleware import APIDTO
 from dtos.simulation import CaseDTO, CaseResultDTO
-from scripts.simulation.client import SimulationClient
 from scripts.simulation.journeys.abstraction import IJourney
+from utilities.simulation.client import SimulationClient
 
 
 class SimulationRunner:

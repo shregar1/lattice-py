@@ -1,16 +1,17 @@
 import hashlib
 import hmac
 import secrets
+from typing import Final
 
 from utilities.abstraction import IUtility
 
 
 # A key is random and long, so a plain SHA-256 is enough to store it safely.
-class AgentKeyUtility(IUtility):
-    KEY_BYTES = 32
+class KeyUtility(IUtility):
+    KEY_BYTES: Final[int] = 32
 
-    def generate(self) -> str:
-        return secrets.token_urlsafe(self.KEY_BYTES)
+    def generate(self, length: int = KEY_BYTES) -> str:
+        return secrets.token_urlsafe(length)
 
     def hash(self, key: str) -> str:
         return hashlib.sha256(key.encode()).hexdigest()
@@ -20,4 +21,4 @@ class AgentKeyUtility(IUtility):
 
     @property
     def entity(self) -> str:
-        return "AgentKeyUtility"
+        return "KeyUtility"

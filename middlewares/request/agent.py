@@ -13,8 +13,8 @@ from constants.http import HTTPHeader, HTTPMethod, HTTPStatus
 from constants.middleware.agent import AgentAccess
 from dtos.middleware.api import APIDTO
 from middlewares.abstraction import IMiddleware
-from utilities.agent_key import AgentKeyUtility
 from utilities.agent_tool import AgentToolUtility
+from utilities.key import KeyUtility
 from utilities.request.context import set_request_context
 from utilities.response import error_response
 from utilities.websocket import refuse_websocket
@@ -36,7 +36,7 @@ class AgentAccessMiddleware(IMiddleware):
         self.apis = tuple(AgentAccess.APIS if apis is None else apis)
         self.mcp_key_hash = configuration.config.mcp_key_hash
         self.agents = configuration.config.agents
-        self.agent_key_utility = AgentKeyUtility()
+        self.key_utility = KeyUtility()
         self.agent_tool_utility = AgentToolUtility(agent_configuration=configuration)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -79,8 +79,8 @@ class AgentAccessMiddleware(IMiddleware):
         return (
             credential is not None
             and self.mcp_key_hash is not None
-            and self.agent_key_utility.matches(key=mcp_key, key_hash=self.mcp_key_hash)
-            and self.agent_key_utility.matches(key=agent_key, key_hash=credential.key_hash)
+            and self.key_utility.matches(key=mcp_key, key_hash=self.mcp_key_hash)
+            and self.key_utility.matches(key=agent_key, key_hash=credential.key_hash)
         )
 
     def _allows(self, agent: str, method: str, path: str) -> bool:
