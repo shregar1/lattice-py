@@ -58,7 +58,7 @@ class OrderRepository(IRepository):
         return "OrderRepository"
 ```
 
-The fields in `models/fields.py` say once what a column holds. Pydantic checks it when the model is made, and the column checks it again when a row is written, also by an update that never makes a model. A refused value is a 400 that names the field. Searches are not checked. SQL written by hand is stopped by the rules of the table only, so give the migration the same limits: `__table__` has them, and `column.type.kind` is the plain SQLAlchemy type.
+The fields in `models/fields.py` say once what a column holds. Pydantic checks it when the model is made, and the column checks it again when a row is written, also by an update that never makes a model. A refused value is a 400 that names the field. Searches are not checked. SQL written by hand is only checked by the table, which gives a 400 too, so give the migration the same limits: `__table__` has them, and `column.type.kind` is the plain SQLAlchemy type.
 
 To add a class, add its name to `constants/layer/<layer>.py` and the class to `factories/<layer>.py`.
 

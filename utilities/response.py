@@ -1,11 +1,13 @@
 from datetime import UTC, datetime
 
+from sqlalchemy.exc import DBAPIError
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from abstractions.exception import ExceptionLayer
 from constants.api.envelope import APIResponseField
 from constants.api.status import APIStatus
+from exceptions.http.column_value import ColumnValueException
 from utilities.request.context import get_request_context
 
 
@@ -35,3 +37,10 @@ def error_response(
 
 async def handle_exception(request: Request, exc: ExceptionLayer) -> JSONResponse:
     return error_response(exc.status_code, exc.key, exc.message)
+
+
+async def handle_database_error(request: Request, exc: DBAPIError) -> JSONResponse:
+    refused = ColumnValueException.of_database(exc)
+    if refused is None:
+        raise exc
+    return await handle_exception(request, refused)

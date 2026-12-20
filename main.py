@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI
+from sqlalchemy.exc import DBAPIError
 
 from abstractions import ExceptionLayer
 from configurations.store import config_store
@@ -26,7 +27,7 @@ from repositories.blacklist import BlacklistRepository
 from startup import logger
 from utilities.blacklist import BlacklistUtility
 from utilities.database.postgres import PostgresDatabaseUtility
-from utilities.response import handle_exception
+from utilities.response import handle_database_error, handle_exception
 
 load_dotenv()
 
@@ -50,6 +51,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title=os.getenv("PROJECT_NAME", "lattice-py"), lifespan=lifespan)
 app.add_exception_handler(ExceptionLayer, handle_exception)
+app.add_exception_handler(DBAPIError, handle_database_error)
 
 # The middleware added last runs first.
 # The whitelist and the AFTER_LOGIN blacklist need the user, so add a login middleware right after them.
