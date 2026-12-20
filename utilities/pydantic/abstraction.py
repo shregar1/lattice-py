@@ -37,9 +37,9 @@ class IField:
     def __new__(cls, default: Any = ..., **options: Any) -> Any:
         return cls.create(options).field(default)
 
-    # For a response: email: str = EmailField.output(description="..."). The same docs, but none of
-    # the checks, so a record saved before a rule existed can still be read. A limit given here
-    # still holds.
+    # For a response or a record: email: str = EmailField.output(description="..."). The same docs,
+    # but none of the checks, so a record saved before a rule existed can still be read. A limit
+    # given here still holds.
     @classmethod
     def output(cls, default: Any = ..., **options: Any) -> Any:
         rules = cls.merge({})
