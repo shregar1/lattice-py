@@ -2,7 +2,7 @@ import re
 from functools import cache
 from typing import Annotated, Any
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict
 from starlette.responses import Response
 
 from constants.api.operation_key import APIOperationKey
@@ -19,6 +19,7 @@ from dtos.middleware.payload import PayloadSizeDTO
 from dtos.middleware.whitelist import WhitelistConditionDTO
 from dtos.request.abstraction import IRequestDTO
 from dtos.response.abstraction import IResponseDTO
+from utilities.pydantic import BooleanField, DictField, DTOField, IField, IntegerField, ListField, StringField
 
 
 @cache
@@ -28,35 +29,51 @@ def _path_pattern(path: str) -> re.Pattern[str]:
 
 
 class APIDTO(IMiddlewareDTO):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, json_schema_extra={"description": "Everything that defines one API."}
+    )
 
-    path: APIPathDTO
-    method: HTTPMethodField
-    summary: Annotated[str, one_of(APISummary)]
-    # What an agent reads to choose the API.
-    description: APIDescriptionDTO
-    # The business area, one for each API.
-    tags: list[Annotated[str, one_of(APITag)]] = Field(min_length=1, max_length=1)
-    # The values the caller sends. With a body, the path values can be missing from it.
-    request_model: type[IRequestDTO]
-    # None for a file, a redirect or plain text.
-    response_model: type[IResponseDTO] | None
-    # The status of a successful response.
-    status_code: Annotated[int, one_of(HTTPStatus)]
-    deprecated: bool
-    # The other responses to document, by status.
-    responses: dict[int, dict[str, Any]]
-    response_class: type[Response]
-    # Must be different for every API.
-    operation_id: Annotated[str, one_of(APIOperationKey)]
-    openapi_extra: dict[str, Any]
-    user_types: list[Annotated[str, one_of(UserType)]] = Field(min_length=1)
-    # What an agent needs to be allowed to do to use the API, and which agents may not.
-    agent_access: AgentAccessDTO
-    # Limits left out stay global.
-    size: PayloadSizeDTO = Field(default_factory=PayloadSizeDTO)
-    # Only these callers may use the API. Left out, it is not restricted.
-    whitelist: WhitelistConditionDTO | None = None
+    path: APIPathDTO = DTOField.output(description="Where the API is")
+    method: HTTPMethodField = StringField.output(description="HTTP method", examples=["GET"])
+    summary: Annotated[str, one_of(APISummary)] = StringField.output(
+        description="What the API does, in a few words"
+    )
+    description: APIDescriptionDTO = DTOField.output(
+        description="What an agent reads to choose the API. The API docs show it too."
+    )
+    tags: list[Annotated[str, one_of(APITag)]] = ListField.output(
+        min_length=1, max_length=1, description="Business area, one for each API"
+    )
+    request_model: type[IRequestDTO] = IField.output(
+        description="Values the caller sends. With a body, the path values can be missing from it."
+    )
+    response_model: type[IResponseDTO] | None = IField.output(
+        description="What the API answers with. Null for a file, a redirect or plain text."
+    )
+    status_code: Annotated[int, one_of(HTTPStatus)] = IntegerField.output(
+        description="Status of a successful response", examples=[200]
+    )
+    deprecated: bool = BooleanField.output(description="Whether callers should stop using the API")
+    responses: dict[int, dict[str, Any]] = DictField.output(
+        description="Other responses to document, by status"
+    )
+    response_class: type[Response] = IField.output(description="Kind of response, such as JSON or a file")
+    operation_id: Annotated[str, one_of(APIOperationKey)] = StringField.output(
+        description="Name of the API. Different for every API."
+    )
+    openapi_extra: dict[str, Any] = DictField.output(description="Anything else to show in the API docs")
+    user_types: list[Annotated[str, one_of(UserType)]] = ListField.output(
+        min_length=1, description="Types of user that may use the API"
+    )
+    agent_access: AgentAccessDTO = DTOField.output(
+        description="What an agent must be allowed to do to use the API, and which agents may not"
+    )
+    size: PayloadSizeDTO = DTOField.output(
+        default_factory=PayloadSizeDTO, description="Size limits for this API. One left out stays global."
+    )
+    whitelist: WhitelistConditionDTO | None = DTOField.output(
+        default=None, description="Only these callers may use the API. Left out, it is not restricted."
+    )
 
     @property
     def url(self) -> str:

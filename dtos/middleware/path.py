@@ -9,19 +9,32 @@ from constants.api.user import APIUser
 from constants.api.version import APIVersion
 from dtos.middleware.abstraction import IMiddlewareDTO
 from dtos.middleware.field import one_of
+from utilities.pydantic import ListField, StringField
 
 
 class APIPathDTO(IMiddlewareDTO):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        json_schema_extra={"description": "The parts that make up the path of an API."},
+    )
 
-    base_url: Annotated[str, one_of(APIBaseURL)]
-    # None for an API directly under the base URL.
-    version: Annotated[str, one_of(APIVersion)] | None
-    user: Annotated[str, one_of(APIUser)] | None = None
-    resource: Annotated[str, one_of(APIResource)] | None = None
-    # What comes between the resource and the action, such as "{urn}".
-    parts: tuple[Annotated[str, Field(pattern=r"^[^/]+$")], ...] = ()
-    action: Annotated[str, one_of(APIAction)] | None = None
+    base_url: Annotated[str, one_of(APIBaseURL)] = StringField.output(description="Start of the path")
+    version: Annotated[str, one_of(APIVersion)] | None = StringField.output(
+        description="Version of the API. Null for an API directly under the base URL."
+    )
+    user: Annotated[str, one_of(APIUser)] | None = StringField.output(
+        default=None, description="Kind of user the API is for"
+    )
+    resource: Annotated[str, one_of(APIResource)] | None = StringField.output(
+        default=None, description="What the API is about"
+    )
+    parts: tuple[Annotated[str, Field(pattern=r"^[^/]+$")], ...] = ListField.output(
+        default=(), description="What comes between the resource and the action, such as {urn}"
+    )
+    action: Annotated[str, one_of(APIAction)] | None = StringField.output(
+        default=None, description="What the API does with it"
+    )
 
     # Without the base URL and the version.
     @property

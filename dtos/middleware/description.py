@@ -5,24 +5,31 @@ from pydantic import ConfigDict, StringConstraints
 
 from constants.lookup.user_type import UserType
 from dtos.middleware.abstraction import IMiddlewareDTO
+from utilities.pydantic import TextField
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=20, max_length=700)]
 
 
-# What an agent reads to choose an API and to call it correctly. Who can use the API is added
-# from its definition.
 class APIDescriptionDTO(IMiddlewareDTO):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        json_schema_extra={"description": "What an agent reads to choose an API and to call it correctly."},
+    )
 
-    does: Text
-    use_when: Text
-    # Names the API to use instead, if there is one.
-    avoid_when: Text
-    result: Text
-    # What the caller needs first, such as where a URN comes from.
-    before: Text | None = None
-    # What changes, who is notified and whether it can be undone. None: nothing changes.
-    effects: Text | None = None
+    does: Text = TextField.output(description="What the API does")
+    use_when: Text = TextField.output(description="When to use it")
+    avoid_when: Text = TextField.output(
+        description="When not to use it, and which API to use instead, if there is one"
+    )
+    result: Text = TextField.output(description="What comes back")
+    before: Text | None = TextField.output(
+        default=None, description="What the caller needs first, such as where a URN comes from"
+    )
+    effects: Text | None = TextField.output(
+        default=None,
+        description="What changes, who is notified and whether it can be undone. Null: nothing changes.",
+    )
 
     def text(self, user_types: Sequence[str]) -> str:
         everyone = {value for name, value in vars(UserType).items() if name.isupper()} <= set(user_types)

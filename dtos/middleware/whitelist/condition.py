@@ -5,10 +5,15 @@ from typing import Any, ClassVar, Literal, Self
 from pydantic import ConfigDict, IPvAnyNetwork, model_validator
 
 from dtos.middleware.abstraction import IMiddlewareDTO
+from utilities.pydantic import ListField, StringField
 
 
 class WhitelistConditionDTO(IMiddlewareDTO):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        json_schema_extra={"description": "Which callers are allowed. A list left out is not checked."},
+    )
 
     CALLER_FIELDS: ClassVar[tuple[str, ...]] = (
         "user_ids",
@@ -19,19 +24,30 @@ class WhitelistConditionDTO(IMiddlewareDTO):
         "origins",
     )
 
-    # A list left out is not checked.
-    user_ids: frozenset[str] = frozenset()
-    tenant_ids: frozenset[str] = frozenset()
-    user_types: frozenset[str] = frozenset()
-    # The caller sends its own device id and origin, so never rely on these alone.
-    device_ids: frozenset[str] = frozenset()
-    origins: frozenset[str] = frozenset()
-    # Single addresses or networks, such as "10.0.0.0/8".
-    ips: tuple[IPvAnyNetwork, ...] = ()
-    # Conditions inside this one, each with its own match.
-    conditions: tuple["WhitelistConditionDTO", ...] = ()
-    # Whether everything above has to pass, lists and conditions alike, or any one of them.
-    match: Literal["all", "any"] = "all"
+    user_ids: frozenset[str] = ListField.output(default=frozenset(), description="Users that are allowed")
+    tenant_ids: frozenset[str] = ListField.output(default=frozenset(), description="Tenants that are allowed")
+    user_types: frozenset[str] = ListField.output(
+        default=frozenset(), description="Types of user that are allowed"
+    )
+    device_ids: frozenset[str] = ListField.output(
+        default=frozenset(),
+        description="Devices that are allowed. The caller sends its own, so never rely on this alone.",
+    )
+    origins: frozenset[str] = ListField.output(
+        default=frozenset(),
+        description="Websites that are allowed. The caller sends its own, so never rely on this alone.",
+    )
+    ips: tuple[IPvAnyNetwork, ...] = ListField.output(
+        default=(), description="Addresses or networks that are allowed, such as 10.0.0.0/8"
+    )
+    conditions: tuple["WhitelistConditionDTO", ...] = ListField.output(
+        default=(), description="Conditions inside this one, each with its own match"
+    )
+    match: Literal["all", "any"] = StringField.output(
+        default="all",
+        description="Whether everything has to pass, lists and conditions alike, or any one of them",
+        examples=["all"],
+    )
 
     @model_validator(mode="after")
     def _has_a_check(self) -> Self:

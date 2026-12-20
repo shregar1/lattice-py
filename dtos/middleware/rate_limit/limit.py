@@ -1,13 +1,18 @@
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict
 
 from dtos.middleware.abstraction import IMiddlewareDTO
+from utilities.pydantic import CountField, IField
 
 
 class RateLimitDTO(IMiddlewareDTO):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        json_schema_extra={"description": "How many requests are allowed in how much time."},
+    )
 
-    requests: int = Field(ge=0)
-    window_seconds: float = Field(gt=0)
+    requests: int = CountField.output(ge=0, description="Most requests in one window")
+    window_seconds: float = IField.output(gt=0, description="Length of the window, in seconds", examples=[60])
 
     @property
     def entity(self) -> str:

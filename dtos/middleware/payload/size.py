@@ -3,30 +3,45 @@ from typing import Annotated, Self
 from pydantic import ConfigDict, Field, model_validator
 
 from dtos.middleware.abstraction import IMiddlewareDTO
+from utilities.pydantic import CountField
 
-Limit = Annotated[int | None, Field(default=None, ge=0, strict=True)]
+Limit = Annotated[int | None, Field(ge=0, strict=True)]
 
 
 class PayloadSizeDTO(IMiddlewareDTO):
-    # A limit left out is not set. In a rule for one API, that keeps the global limit.
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        json_schema_extra={
+            "description": "Size limits for a request. One left out is not set. In a rule for one API, that keeps the global limit."
+        },
+    )
 
-    # JSON, text and URL-encoded bodies.
-    min_body_bytes: Limit
-    max_body_bytes: Limit
-    # Each file, whether it is part of a form or sent as the whole body.
-    min_file_bytes: Limit
-    max_file_bytes: Limit
-    # Files in one multipart form.
-    min_files: Limit
-    max_files: Limit
-    # A whole multipart form, with every file and field.
-    min_upload_bytes: Limit
-    max_upload_bytes: Limit
-    # Each text field in a multipart form.
-    max_field_bytes: Limit
-    max_header_bytes: Limit
-    max_url_bytes: Limit
+    min_body_bytes: Limit = CountField.output(
+        default=None, description="Smallest JSON, text or URL-encoded body, in bytes"
+    )
+    max_body_bytes: Limit = CountField.output(
+        default=None, description="Largest JSON, text or URL-encoded body, in bytes"
+    )
+    min_file_bytes: Limit = CountField.output(
+        default=None, description="Smallest file, in a form or sent as the whole body, in bytes"
+    )
+    max_file_bytes: Limit = CountField.output(
+        default=None, description="Largest file, in a form or sent as the whole body, in bytes"
+    )
+    min_files: Limit = CountField.output(default=None, description="Fewest files in one multipart form")
+    max_files: Limit = CountField.output(default=None, description="Most files in one multipart form")
+    min_upload_bytes: Limit = CountField.output(
+        default=None, description="Smallest multipart form, with every file and field, in bytes"
+    )
+    max_upload_bytes: Limit = CountField.output(
+        default=None, description="Largest multipart form, with every file and field, in bytes"
+    )
+    max_field_bytes: Limit = CountField.output(
+        default=None, description="Largest text field in a multipart form, in bytes"
+    )
+    max_header_bytes: Limit = CountField.output(default=None, description="Largest headers, in bytes")
+    max_url_bytes: Limit = CountField.output(default=None, description="Longest address, in bytes")
 
     @model_validator(mode="after")
     def check_ranges(self) -> Self:

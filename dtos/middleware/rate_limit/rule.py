@@ -1,24 +1,33 @@
 import fnmatch
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict
 
 from dtos.middleware.abstraction import IMiddlewareDTO
 from dtos.middleware.field import HTTPMethodField
 from dtos.middleware.rate_limit.limit import RateLimitDTO
+from utilities.pydantic import DTOField, ListField, StringField
 
 
 class RateLimitRuleDTO(IMiddlewareDTO):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, json_schema_extra={"description": "A limit that several APIs share."}
+    )
 
-    # Requests are counted under this name, so APIs in one rule share the limit.
-    name: str = Field(min_length=1)
-    # Exact paths, or patterns such as "/api/v1/auth/*".
-    paths: tuple[str, ...] = Field(min_length=1)
-    # Every method when left out.
-    methods: tuple[HTTPMethodField, ...] = ()
-    limit: RateLimitDTO
-    # A different limit for a signed-in account. The same as limit when left out.
-    account_limit: RateLimitDTO | None = None
+    name: str = StringField.output(
+        min_length=1,
+        description="Requests are counted under this name, so APIs in one rule share the limit",
+        examples=["auth"],
+    )
+    paths: tuple[str, ...] = ListField.output(
+        min_length=1, description="Exact paths, or patterns such as /api/v1/auth/*"
+    )
+    methods: tuple[HTTPMethodField, ...] = ListField.output(
+        default=(), description="HTTP methods the rule is for. Left out, every method."
+    )
+    limit: RateLimitDTO = DTOField.output(description="The limit")
+    account_limit: RateLimitDTO | None = DTOField.output(
+        default=None, description="Limit for a signed-in account. Left out, the same as the other limit."
+    )
 
     def matches(self, method: str, path: str) -> bool:
         path = path.rstrip("/")
