@@ -108,6 +108,24 @@ class OTPField(SecretField):
     RULES = {"description": "One-time code", "examples": ["482913"], "pattern": r"^[0-9]{4,8}$"}
 
 
+# The hash of a password, never the password itself.
+class Argon2Field(SecretField):
+    RULES = {
+        "description": "Argon2 hash",
+        "max_length": 255,
+        "pattern": r"^\$argon2(id|i|d)\$(v=[0-9]+\$)?m=[0-9]+,t=[0-9]+,p=[0-9]+"
+        r"\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$",
+    }
+
+
+# The hash of a password, never the password itself. Always 60 characters, with a cost from 4 to 31.
+class BcryptField(SecretField):
+    RULES = {
+        "description": "Bcrypt hash",
+        "pattern": r"^\$2[abxy]\$(0[4-9]|[12][0-9]|3[01])\$[./A-Za-z0-9]{53}$",
+    }
+
+
 class URLField(StringField):
     RULES = {
         "allow_empty": False,

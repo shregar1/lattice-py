@@ -34,7 +34,7 @@ class ForeignKeyField(IntegerField, fields.IDField):
     pass
 
 
-class FloatField(IModelField, fields.DecimalField):
+class FloatField(IModelField, fields.FloatField):
     COLUMN = REAL()
 
 
