@@ -1,12 +1,13 @@
 from typing import Annotated, Self
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, ConfigDict, field_validator
 
 from constants.layer.agent import Agent
 from constants.mcp import MCP
 from dtos.mcp.abstraction import IMCPDTO
 from dtos.middleware.field import one_of
+from utilities.pydantic import IntegerField, SecretField, StringField, URLField
 
 
 def _address(value: str) -> str:
@@ -28,16 +29,32 @@ def _backend_address(value: str) -> str:
 
 
 class MCPSettingDTO(IMCPDTO):
-    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        hide_input_in_errors=True,
+        json_schema_extra={"description": "Settings of the MCP server."},
+    )
 
-    agent: Annotated[str, one_of(Agent)]
-    agent_key: str = Field(min_length=40, repr=False)
-    mcp_key: str = Field(min_length=40, repr=False)
-    public_url: Annotated[str, AfterValidator(_address)]
-    # May be http on a private network.
-    backend_url: Annotated[str, AfterValidator(_backend_address)]
-    host: str = MCP.DEFAULT_HOST
-    port: int = Field(default=MCP.DEFAULT_PORT, ge=1, le=65535)
+    agent: Annotated[str, one_of(Agent)] = StringField.output(
+        description="Agent the server calls the backend as"
+    )
+    agent_key: str = SecretField.output(min_length=40, description="Key of that agent")
+    mcp_key: str = SecretField.output(
+        min_length=40, description="Key of the MCP server. Not the same as the key of the agent."
+    )
+    public_url: Annotated[str, AfterValidator(_address)] = URLField.output(
+        description="Address people reach the server at. Only a scheme and a host."
+    )
+    backend_url: Annotated[str, AfterValidator(_backend_address)] = URLField.output(
+        description="Address of the backend. May be http on a private network."
+    )
+    host: str = StringField.output(
+        default=MCP.DEFAULT_HOST, description="Address the server listens on", examples=["127.0.0.1"]
+    )
+    port: int = IntegerField.output(
+        default=MCP.DEFAULT_PORT, ge=1, le=65535, description="Port the server listens on", examples=[8000]
+    )
 
     @field_validator("mcp_key")
     @classmethod

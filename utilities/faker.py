@@ -24,11 +24,13 @@ from faker import Faker
 from fastapi import UploadFile
 from pydantic import AliasChoices, AnyUrl, BaseModel, EmailStr, HttpUrl, RootModel, ValidationError
 from pydantic.fields import FieldInfo
+from pydantic.functional_validators import WrapValidator
 
 from constants import lookup
 from constants.abstraction import IConstant
 from constants.api.content_type import APIContentType
 from utilities.abstraction import IUtility
+from utilities.pydantic.abstraction import IField
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
@@ -512,10 +514,32 @@ class FakerUtility(IUtility):
             pattern.search(name) for pattern, _ in self.names
         )
 
+    # The shared field that a type was declared with, which keeps its own limits.
+    @staticmethod
+    def shared_field(metadata: tuple[Any, ...]) -> IField | None:
+        for item in metadata:
+            if isinstance(item, FieldInfo):
+                found = FakerUtility.shared_field(metadata=tuple(item.metadata))
+            else:
+                owner = getattr(getattr(item, "func", None), "__self__", None)
+                is_shared = isinstance(item, WrapValidator) and isinstance(owner, IField)
+                found = owner if is_shared else None
+            if found is not None:
+                return found
+        return None
+
     @staticmethod
     def _limits(metadata: tuple[Any, ...]) -> dict[str, Any]:
         limits: dict[str, Any] = {}
         for item in metadata:
+            if isinstance(item, FieldInfo):
+                limits.update(FakerUtility._limits(metadata=tuple(item.metadata)))
+                continue
+            shared = FakerUtility.shared_field(metadata=(item,))
+            if shared is not None:
+                limits.update(shared.rules)
+                limits["choices"] = shared.choices
+                continue
             for limit in (
                 "ge",
                 "gt",
@@ -539,6 +563,8 @@ class FakerUtility(IUtility):
         model: type,
         chosen: dict[str, Any],
     ) -> Any:
+        if limits.get("choices"):
+            return self.choice(values=limits["choices"])
         if kind in (str, Any):
             return self._text(name=name, limits=limits, model=model, chosen=chosen)
         if kind is bool and name.startswith("is_current"):
