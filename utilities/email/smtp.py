@@ -1,4 +1,5 @@
 import smtplib
+import ssl
 from email.message import EmailMessage
 from typing import Any
 
@@ -42,7 +43,7 @@ class SMTPEmailUtility(IEmailUtility):
     def _deliver(self, message: EmailMessage) -> None:
         with smtplib.SMTP(self.host, self.port, timeout=30) as client:
             if self.use_tls:
-                client.starttls()
+                client.starttls(context=ssl.create_default_context())
             if self.username and self.password:
                 client.login(self.username, self.password)
             client.send_message(message)
