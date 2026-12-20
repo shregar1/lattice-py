@@ -10,18 +10,22 @@ from pydantic.fields import FieldInfo
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     Column,
     Date,
     DateTime,
     Double,
     LargeBinary,
     Numeric,
+    String,
     Text,
     Time,
     Uuid,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import TypeEngine
+
+from abstractions.column_check import CheckedType, ColumnCheck
 
 COLUMN_TYPES: dict[type, TypeEngine[Any]] = {
     bool: Boolean(),
@@ -39,12 +43,23 @@ COLUMN_TYPES: dict[type, TypeEngine[Any]] = {
 }
 
 
+# What is written to the column is checked with the limits of the field.
 def column_for(name: str, field: FieldInfo) -> Column[Any]:
     annotation, nullable = _without_none(field.annotation)
     # Annotated[str, String(80)] picks the type; otherwise it follows from the annotation.
     chosen = next((item for item in field.metadata if isinstance(item, TypeEngine)), None)
     kind = chosen if chosen is not None else _column_type(name, annotation)
-    return Column(name, kind, primary_key=name == "id", nullable=nullable and name != "id")
+    length = ColumnCheck.limits(field).get("max_length")
+    if chosen is None and length and isinstance(kind, Text):
+        kind = String(length)
+    checked = CheckedType(kind, ColumnCheck(name, field, kind, nullable))
+    return Column(name, checked, primary_key=name == "id", nullable=nullable and name != "id")
+
+
+# The rules of the table, for the limits that are not a part of the type.
+def constraints_for(table: str, name: str, field: FieldInfo, column: Column[Any]) -> list[CheckConstraint]:
+    rules = ColumnCheck.constraints(name, field, column.type.kind)
+    return [CheckConstraint(rule, name=f"{table}_{name}_{about}") for about, rule in rules.items()]
 
 
 def _without_none(annotation: Any) -> tuple[Any, bool]:

@@ -1,4 +1,5 @@
 from exceptions.http.abstraction import IHTTPException
+from exceptions.http.column_value import ColumnValueException
 from exceptions.http.errors import (
     BadGatewayException,
     BadInputException,
@@ -15,6 +16,7 @@ from exceptions.http.errors import (
 __all__ = [
     "BadGatewayException",
     "BadInputException",
+    "ColumnValueException",
     "ConflictException",
     "ForbiddenException",
     "HTTPException",

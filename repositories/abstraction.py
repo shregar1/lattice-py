@@ -63,7 +63,7 @@ class IRepository(RepositoryLayer):
 
     async def find_by_urn(self, urn: str) -> Any | None:
         value: Any = urn
-        if isinstance(self.model.__table__.c.urn.type, Uuid):
+        if isinstance(self.model.__table__.c.urn.type.kind, Uuid):
             try:
                 value = UUID(str(urn))
             except ValueError:
