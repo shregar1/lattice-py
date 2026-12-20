@@ -6,6 +6,7 @@ _EXPORTS = {
     "AgentFactory": "factories.agent",
     "ConfigurationFactory": "factories.configuration",
     "ExceptionFactory": "factories.exception",
+    "LLMFactory": "factories.llm",
     "MiddlewareFactory": "factories.middleware",
     "ModelFactory": "factories.model",
     "OrchestratorFactory": "factories.orchestrator",

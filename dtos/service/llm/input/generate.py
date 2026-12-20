@@ -1,0 +1,41 @@
+from typing import Any
+
+from pydantic import ConfigDict
+
+from dtos.service.llm.abstraction import ILLMServiceDTO
+from utilities.pydantic import BooleanField, CountField, DictField, StringField, TextField
+
+
+class GenerateTextServiceInputDTO(ILLMServiceDTO):
+    model_config = ConfigDict(
+        json_schema_extra={"description": "What to ask a language model, and how it should answer."}
+    )
+
+    prompt: str = TextField(
+        description="What to ask the model",
+        examples=["Summarise this in one sentence."],
+        allow_empty=False,
+    )
+    system: str | None = TextField(
+        default=None,
+        description="How the model should behave",
+        examples=["You write short, plain answers."],
+    )
+    model: str | None = StringField(
+        default=None,
+        description="Model to ask, by its name at the provider. Left out, the configured one.",
+        examples=["anthropic/claude-opus-5.5"],
+        allow_empty=False,
+        max_length=255,
+    )
+    json_output: bool = BooleanField(
+        default=False, description="Whether the answer must be JSON. It is then in data as well."
+    )
+    response_schema: dict[str, Any] | None = DictField(
+        default=None,
+        description="JSON schema of the answer. It asks for JSON by itself.",
+        examples=[{"type": "object", "properties": {"title": {"type": "string"}}}],
+    )
+    max_tokens: int = CountField(
+        default=8192, description="Most tokens to write, thinking included", examples=[8192], ge=1
+    )
