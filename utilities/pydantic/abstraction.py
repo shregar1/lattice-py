@@ -37,6 +37,19 @@ class IField:
     def __new__(cls, default: Any = ..., **options: Any) -> Any:
         return cls.create(options).field(default)
 
+    # For a response: email: str = EmailField.output(description="..."). The same docs, but none of
+    # the checks, so a record saved before a rule existed can still be read. A limit given here
+    # still holds.
+    @classmethod
+    def output(cls, default: Any = ..., **options: Any) -> Any:
+        rules = cls.merge({})
+        told = {name: rules[name] for name in ("description", "examples", "repr") if name in rules}
+        extra = {**rules["json_schema_extra"], **options.pop("json_schema_extra", {})}
+        if extra:
+            told["json_schema_extra"] = extra
+        options = {**told, **options}
+        return Field(**options) if "default_factory" in options else Field(default, **options)
+
     @classmethod
     def create(cls, options: Dict[str, Any]) -> Self:
         self = super().__new__(cls)
