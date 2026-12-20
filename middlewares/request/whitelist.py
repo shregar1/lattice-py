@@ -8,13 +8,11 @@ from starlette.types import Receive, Scope, Send
 from constants.context import Context
 from constants.exception import ExceptionKey, ExceptionMessage
 from constants.http import HTTPHeader, HTTPMethod, HTTPStatus
-from constants.middleware import MiddlewareHeader
-from constants.middleware.websocket import WebSocketLimit
 from constants.middleware.whitelist import Whitelist
 from dtos.middleware.api import APIDTO
 from dtos.middleware.whitelist import WhitelistConditionDTO, WhitelistRuleDTO
 from middlewares.abstraction import IMiddleware
-from utilities.request.client import client_ip
+from utilities.request.client import client_ip, device_id
 from utilities.response import error_response
 from utilities.websocket import refuse_websocket
 
@@ -53,23 +51,20 @@ class WhitelistMiddleware(IMiddleware):
         rules += [api.whitelist for api in self.apis if api.whitelist and api.matches(method, path)]
         if not rules:
             return None
-        caller = self._caller(connection, method)
+        caller = self._caller(connection)
         if all(rule.allows(caller) for rule in rules):
             return None
         return error_response(HTTPStatus.FORBIDDEN, ExceptionKey.FORBIDDEN, ExceptionMessage.FORBIDDEN)
 
     @staticmethod
-    def _caller(connection: HTTPConnection, method: str) -> dict[str, Any]:
+    def _caller(connection: HTTPConnection) -> dict[str, Any]:
         state = connection.state
         claims = getattr(state, Context.CLAIMS, None) or {}
-        device = connection.headers.get(MiddlewareHeader.DEVICE_ID)
-        if method == HTTPMethod.WEBSOCKET:
-            device = device or connection.query_params.get(WebSocketLimit.DEVICE_PARAM)
         return {
             "user_ids": getattr(state, Context.USER_URN, None),
             "tenant_ids": getattr(state, Context.TENANT_URN, None),
             "user_types": claims.get(Context.USER_TYPE_CODE),
-            "device_ids": device,
+            "device_ids": device_id(connection),
             "ips": client_ip(connection),
             "origins": connection.headers.get(HTTPHeader.ORIGIN),
         }

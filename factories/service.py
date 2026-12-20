@@ -1,10 +1,10 @@
 from typing import Any
 
+from abstractions.service import ServiceLayer
 from factories.abstraction import IFactory
-from services import IService
 
 
-class ServiceFactory(IFactory[IService]):
-    # Add each service here under the name used to ask for it.
+class ServiceFactory(IFactory[ServiceLayer]):
+    # Add each service here under its name in constants/layer/service.py.
     def registry(self) -> dict[str, type[Any]]:
         return {}

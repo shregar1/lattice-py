@@ -4,6 +4,7 @@ from constants.abstraction import IConstant
 
 
 class Context(IConstant):
+    AGENT: Final[str] = "agent"
     URN: Final[str] = "urn"
     REFERENCE_URN: Final[str] = "reference_urn"
     TENANT_URN: Final[str] = "tenant_urn"

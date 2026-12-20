@@ -12,6 +12,7 @@ from starlette.requests import HTTPConnection
 from starlette.responses import Response
 from starlette.types import Receive, Scope, Send
 
+from constants.context import Context
 from constants.exception import ExceptionKey
 from constants.http import HTTPMethod, HTTPStatus
 from constants.middleware import MiddlewareHeader, RateLimit
@@ -19,6 +20,7 @@ from dtos.middleware.rate_limit import RateLimitDTO, RateLimitRuleDTO
 from middlewares.abstraction import IMiddleware
 from utilities.env import first_env
 from utilities.request.client import client_ip
+from utilities.request.context import get_request_context
 from utilities.response import error_response
 from utilities.websocket import refuse_websocket
 
@@ -92,10 +94,14 @@ class RateLimitMiddleware(IMiddleware):
         ip = client_ip(request)
         # Present only when the authentication middleware runs before this one.
         user = getattr(request.state, "user_urn", None)
+        # Everyone who uses an agent calls from the MCP server's address, so a signed-in agent
+        # call is counted for its user, once AgentAccessMiddleware has checked the agent's keys.
+        shares_ip = bool(user) and get_request_context(Context.AGENT) is not None
         budgets: list[tuple[str, RateLimitDTO]] = []
 
         def budget(name: str, limit: RateLimitDTO, account_limit: RateLimitDTO | None = None) -> None:
-            budgets.append((f"{name}:ip:{ip}", limit))
+            if not shares_ip:
+                budgets.append((f"{name}:ip:{ip}", limit))
             if user:
                 budgets.append((f"{name}:user:{user}", account_limit or limit))
 

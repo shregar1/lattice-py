@@ -3,6 +3,8 @@ from middlewares.auth import JWTAuthenticationMiddleware
 from middlewares.encryption import ECDHDecryptionMiddleware
 from middlewares.exception import ExceptionMiddleware
 from middlewares.request import (
+    AgentAccessMiddleware,
+    BlacklistMiddleware,
     ConditionalCacheMiddleware,
     PayloadSizeMiddleware,
     RateLimitMiddleware,
@@ -24,7 +26,9 @@ from middlewares.websocket import (
 )
 
 __all__ = [
+    "AgentAccessMiddleware",
     "PayloadSizeMiddleware",
+    "BlacklistMiddleware",
     "ConditionalCacheMiddleware",
     "ECDHDecryptionMiddleware",
     "ExceptionMiddleware",

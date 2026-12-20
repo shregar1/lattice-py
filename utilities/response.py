@@ -4,7 +4,8 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from abstractions.exception import ExceptionLayer
-from constants.api.envelope import APIResponseKey, APIStatus
+from constants.api.envelope import APIResponseField
+from constants.api.status import APIStatus
 from utilities.request.context import get_request_context
 
 
@@ -18,14 +19,14 @@ def error_response(
 ) -> JSONResponse:
     return JSONResponse(
         {
-            APIResponseKey.TRANSACTION_URN: urn or get_request_context("urn", ""),
-            APIResponseKey.REFERENCE_URN: reference_urn or get_request_context("reference_urn"),
-            APIResponseKey.STATUS: APIStatus.FAILED,
-            APIResponseKey.RESPONSE_MESSAGE: message,
-            APIResponseKey.RESPONSE_KEY: key,
-            APIResponseKey.DATA: {},
-            APIResponseKey.ERRORS: [],
-            APIResponseKey.TIMESTAMP: datetime.now(UTC).isoformat(),
+            APIResponseField.TRANSACTION_URN: urn or get_request_context("urn", ""),
+            APIResponseField.REFERENCE_URN: reference_urn or get_request_context("reference_urn"),
+            APIResponseField.STATUS: APIStatus.FAILED,
+            APIResponseField.RESPONSE_MESSAGE: message,
+            APIResponseField.RESPONSE_KEY: key,
+            APIResponseField.DATA: {},
+            APIResponseField.ERRORS: [],
+            APIResponseField.TIMESTAMP: datetime.now(UTC).isoformat(),
         },
         status_code=status_code,
         headers=headers,

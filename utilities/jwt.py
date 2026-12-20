@@ -4,8 +4,10 @@ from uuid import uuid4
 
 import jwt
 
+from constants.context import Context
 from utilities.abstraction import IUtility
 from utilities.env import first_env
+from utilities.request.context import get_request_context
 
 
 class JWTUtility(IUtility):
@@ -49,6 +51,10 @@ class JWTUtility(IUtility):
 
     def _encode(self, subject: str, purpose: str, secret: str, ttl: int, claims: dict[str, Any]) -> str:
         now = int(time.time())
+        # A token issued to an agent works only with that agent's keys.
+        agent = get_request_context(Context.AGENT)
+        if agent:
+            claims = {**claims, Context.AGENT: agent}
         payload = {
             **claims,
             "sub": subject,

@@ -1,18 +1,25 @@
 from typing import Any
 
+from abstractions.utility import UtilityLayer
+from constants.layer.utility import Utility
 from factories.abstraction import IFactory
-from utilities.abstraction import IUtility
+from utilities.agent_key import AgentKeyUtility
+from utilities.agent_tool import AgentToolUtility
+from utilities.blacklist import BlacklistUtility
+from utilities.bytes import BytesUtility
 from utilities.crypto import CryptoUtility
 from utilities.database.mongo import MongoDatabaseUtility
 from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.ecdh import ECDHUtility
 from utilities.email.sendgrid import SendGridEmailUtility
 from utilities.email.smtp import SMTPEmailUtility
-from utilities.env import EnvUtility
+from utilities.env import EnvUtility, first_env
+from utilities.faker import FakerUtility
 from utilities.fernet import FernetCryptoUtility
 from utilities.hashing import HashingUtility
 from utilities.hmac import HMACUtility
 from utilities.jwt import JWTUtility
+from utilities.llm.abstraction import ILLMUtility
 from utilities.llm.claude import ClaudeLLMUtility
 from utilities.llm.fallback import FallbackLLMUtility
 from utilities.llm.gemini import GeminiLLMUtility
@@ -49,51 +56,73 @@ from utilities.validation import ValidationUtility
 from utilities.webhook import WebhookUtility
 
 
-class UtilityFactory(IFactory[IUtility]):
+class UtilityFactory(IFactory[UtilityLayer]):
     def registry(self) -> dict[str, type[Any]]:
         return {
-            "AlphabeticOTPUtility": AlphabeticOTPUtility,
-            "AlphanumericOTPUtility": AlphanumericOTPUtility,
-            "AzureOpenAILLMUtility": AzureOpenAILLMUtility,
-            "ClaudeLLMUtility": ClaudeLLMUtility,
-            "CryptoUtility": CryptoUtility,
-            "DeepSeekLLMUtility": DeepSeekLLMUtility,
-            "DigitOTPUtility": DigitOTPUtility,
-            "ECDHUtility": ECDHUtility,
-            "EnvUtility": EnvUtility,
-            "FallbackLLMUtility": FallbackLLMUtility,
-            "FernetCryptoUtility": FernetCryptoUtility,
-            "GLMLLMUtility": GLMLLMUtility,
-            "GeminiLLMUtility": GeminiLLMUtility,
-            "GrokLLMUtility": GrokLLMUtility,
-            "HMACUtility": HMACUtility,
-            "HashingUtility": HashingUtility,
-            "HexOTPUtility": HexOTPUtility,
-            "JWTUtility": JWTUtility,
-            "KimiLLMUtility": KimiLLMUtility,
-            "MasterKeyUtility": MasterKeyUtility,
-            "MiniMaxLLMUtility": MiniMaxLLMUtility,
-            "MongoDatabaseUtility": MongoDatabaseUtility,
-            "NemotronLLMUtility": NemotronLLMUtility,
-            "OpenAILLMUtility": OpenAILLMUtility,
-            "OpenRouterLLMUtility": OpenRouterLLMUtility,
-            "PassphraseOTPUtility": PassphraseOTPUtility,
-            "PostgresDatabaseUtility": PostgresDatabaseUtility,
-            "RazorpayGatewayUtility": RazorpayGatewayUtility,
-            "RedisUtility": RedisUtility,
-            "S3StorageUtility": S3StorageUtility,
-            "SMSUtility": SMSUtility,
-            "SMTPEmailUtility": SMTPEmailUtility,
-            "SQSUtility": SQSUtility,
-            "SendGridEmailUtility": SendGridEmailUtility,
-            "SlackMessagingUtility": SlackMessagingUtility,
-            "StripeGatewayUtility": StripeGatewayUtility,
-            "TeamsMessagingUtility": TeamsMessagingUtility,
-            "TelegramMessagingUtility": TelegramMessagingUtility,
-            "URNUtility": URNUtility,
-            "ValidationUtility": ValidationUtility,
-            "VercelGatewayLLMUtility": VercelGatewayLLMUtility,
-            "WebhookUtility": WebhookUtility,
-            "WhatsAppMessagingUtility": WhatsAppMessagingUtility,
-            "XiaomiLLMUtility": XiaomiLLMUtility,
+            Utility.AGENT_KEY: AgentKeyUtility,
+            Utility.AGENT_TOOL: AgentToolUtility,
+            Utility.ALPHABETIC_OTP: AlphabeticOTPUtility,
+            Utility.ALPHANUMERIC_OTP: AlphanumericOTPUtility,
+            Utility.AZURE_OPENAI_LLM: AzureOpenAILLMUtility,
+            Utility.BLACKLIST: BlacklistUtility,
+            Utility.BYTES: BytesUtility,
+            Utility.CLAUDE_LLM: ClaudeLLMUtility,
+            Utility.CRYPTO: CryptoUtility,
+            Utility.DEEPSEEK_LLM: DeepSeekLLMUtility,
+            Utility.DIGIT_OTP: DigitOTPUtility,
+            Utility.ECDH: ECDHUtility,
+            Utility.ENV: EnvUtility,
+            Utility.FAKER: FakerUtility,
+            Utility.FALLBACK_LLM: FallbackLLMUtility,
+            Utility.FERNET_CRYPTO: FernetCryptoUtility,
+            Utility.GEMINI_LLM: GeminiLLMUtility,
+            Utility.GLM_LLM: GLMLLMUtility,
+            Utility.GROK_LLM: GrokLLMUtility,
+            Utility.HASHING: HashingUtility,
+            Utility.HEX_OTP: HexOTPUtility,
+            Utility.HMAC: HMACUtility,
+            Utility.JWT: JWTUtility,
+            Utility.KIMI_LLM: KimiLLMUtility,
+            Utility.MASTER_KEY: MasterKeyUtility,
+            Utility.MESSAGING_SLACK: SlackMessagingUtility,
+            Utility.MESSAGING_TEAMS: TeamsMessagingUtility,
+            Utility.MESSAGING_TELEGRAM: TelegramMessagingUtility,
+            Utility.MESSAGING_WHATSAPP: WhatsAppMessagingUtility,
+            Utility.MINIMAX_LLM: MiniMaxLLMUtility,
+            Utility.MONGO_DATABASE: MongoDatabaseUtility,
+            Utility.NEMOTRON_LLM: NemotronLLMUtility,
+            Utility.OPENAI_LLM: OpenAILLMUtility,
+            Utility.OPENROUTER_LLM: OpenRouterLLMUtility,
+            Utility.PASSPHRASE_OTP: PassphraseOTPUtility,
+            Utility.PAYMENT_RAZORPAY: RazorpayGatewayUtility,
+            Utility.PAYMENT_STRIPE: StripeGatewayUtility,
+            Utility.POSTGRES_DATABASE: PostgresDatabaseUtility,
+            Utility.REDIS: RedisUtility,
+            Utility.SENDGRID_EMAIL: SendGridEmailUtility,
+            Utility.SMS: SMSUtility,
+            Utility.SMTP_EMAIL: SMTPEmailUtility,
+            Utility.SQS: SQSUtility,
+            Utility.STORAGE_S3: S3StorageUtility,
+            Utility.URN: URNUtility,
+            Utility.VALIDATION: ValidationUtility,
+            Utility.VERCEL_GATEWAY_LLM: VercelGatewayLLMUtility,
+            Utility.WEBHOOK: WebhookUtility,
+            Utility.XIAOMI_LLM: XiaomiLLMUtility,
         }
+
+    def get_llm(self, name: str, **kwargs: Any) -> ILLMUtility:
+        # A name is "provider" or "provider:model".
+        provider, _, model = name.partition(":")
+        if model.strip():
+            kwargs["model"] = model.strip()
+        for key, option in self.registry().items():
+            if getattr(option, "provider", None) == provider.strip().lower():
+                return self.get_instance(key, **kwargs)
+        raise ValueError(f"There is no LLM provider '{provider}'")
+
+    def get_default_llm(self, primary: str | None = None, fallbacks: str | None = None) -> ILLMUtility:
+        primary = primary or first_env("LLM_PROVIDER", default="claude")
+        fallbacks = fallbacks if fallbacks is not None else first_env("LLM_FALLBACKS", default="")
+        names = [primary, *(name.strip() for name in fallbacks.split(",") if name.strip())]
+        providers = [self.get_llm(name) for name in names]
+        return providers[0] if len(providers) == 1 else FallbackLLMUtility(providers)

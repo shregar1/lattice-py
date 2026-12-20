@@ -1,5 +1,165 @@
+from collections.abc import Sequence
+from typing import Any
+from uuid import UUID
+
+from fastapi import Depends
+from sqlalchemy import (
+    ColumnElement,
+    Executable,
+    Select,
+    TextClause,
+    Uuid,
+    func,
+    not_,
+    select,
+    update,
+)
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.sql import visitors
+
 from abstractions.repository import RepositoryLayer
+from constants.layer.utility import Utility
+from dependencies.utility import UtilityDependency
+from dtos.abstraction import IDTO
+from models.abstraction import IModel
+from utilities.database.postgres import PostgresDatabaseUtility
 
 
+# For a table in Postgres. Pass the table's own model as model, and any others it joins by name.
 class IRepository(RepositoryLayer):
-    pass
+    def __init__(
+        self,
+        model: type[IModel],
+        *args: Any,
+        postgres_database: PostgresDatabaseUtility = Depends(
+            UtilityDependency(key=Utility.POSTGRES_DATABASE)
+        ),
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        if model.__table__ is None:
+            raise TypeError(f"{model.__name__} needs a __tablename__")
+        self.model = model
+        self.postgres_database = postgres_database
+
+    # Rows come back as the model, or as output when the query picks other columns.
+    async def run_query(self, query: Executable, output: type[IDTO] | None = None) -> list[Any]:
+        self._refuse_text(query)
+        # Built before the transaction ends, so a result we cannot use also undoes the write.
+        async with self.postgres_database.transaction() as connection:
+            result = await connection.execute(query)
+            if output is None:
+                missing = {column.name for column in self.model.__table__.c} - set(result.keys())
+                if missing:
+                    # A missing column would get its default, which looks like real data.
+                    raise ValueError(
+                        f"{self.model.__name__} needs every column; pass output to use a DTO. "
+                        f"Missing: {', '.join(sorted(missing))}"
+                    )
+            return [(output or self.model).model_validate(dict(row)) for row in result.mappings()]
+
+    async def find_by_id(self, entity_id: int) -> Any | None:
+        return await self._find("id", entity_id)
+
+    async def find_by_urn(self, urn: str) -> Any | None:
+        value: Any = urn
+        if isinstance(self.model.__table__.c.urn.type, Uuid):
+            try:
+                value = UUID(str(urn))
+            except ValueError:
+                return None
+        return await self._find("urn", value)
+
+    async def _find(self, column: str, value: Any) -> Any | None:
+        table = self.model.__table__
+        query = select(table).where(table.c[column] == value).limit(1)
+        rows = await self.run_query(
+            query=query,
+        )
+        return rows[0] if rows else None
+
+    # Reads the latest row and keeps others from changing it until the open transaction ends.
+    async def lock(self, entity_id: int) -> Any | None:
+        table = self.model.__table__
+        query = select(table).where(table.c.id == entity_id).with_for_update()
+        rows = await self.run_query(
+            query=query,
+        )
+        return rows[0] if rows else None
+
+    # Writes only these fields, so a None clears one. Returns None when the row is gone.
+    async def patch(self, entity_id: int, values: dict[str, Any]) -> Any | None:
+        table = self.model.__table__
+        conditions = [table.c.id == entity_id]
+        if "is_deleted" in table.c:
+            conditions.append(not_(table.c.is_deleted))
+        query = update(table).where(*conditions).values(values).returning(*table.c)
+        rows = await self.run_query(
+            query=query,
+        )
+        return rows[0] if rows else None
+
+    # For a table with one row per owner. Only the given fields change, and a deleted row comes back.
+    async def save_for_owner(self, owner: str, owner_id: int, values: dict[str, Any]) -> Any:
+        table = self.model.__table__
+        statement = insert(table).values(
+            {owner: owner_id, **values},
+        )
+        changes: dict[str, Any] = {name: statement.excluded[name] for name in values}
+        if "is_deleted" in table.c:
+            changes["is_deleted"] = False
+        if "updated_at" in table.c:
+            changes["updated_at"] = func.now()
+        query = statement.on_conflict_do_update(
+            index_elements=[table.c[owner]],
+            set_=changes,
+        ).returning(*table.c)
+        rows = await self.run_query(
+            query=query,
+        )
+        return rows[0]
+
+    # For check_ownership: true when the query finds a row.
+    async def _is_owned(self, query: Select[Any]) -> bool:
+        self._refuse_text(query)
+        async with self.postgres_database.transaction() as connection:
+            return bool((await connection.execute(select(query.exists()))).scalar_one())
+
+    # The ids of every row this account owns. owned_page needs it.
+    def _owned(self, user_id: int, tenant_id: int) -> Select[Any]:
+        raise NotImplementedError(f"{self.entity} does not say who owns a row")
+
+    # The ids of every row this account may read. Override it when some accounts read more than they own.
+    def _readable(self, user_id: int, tenant_id: int) -> Select[Any]:
+        return self._owned(user_id, tenant_id)
+
+    # One page of the rows the account may read, newest first, and how many there are in all.
+    async def owned_page(
+        self,
+        user_id: int,
+        tenant_id: int,
+        limit: int,
+        offset: int,
+        where: Sequence[ColumnElement[bool]] = (),
+        **filters: Any,
+    ) -> tuple[list[Any], int]:
+        table = self.model.__table__
+        conditions = [
+            table.c.id.in_(self._readable(user_id, tenant_id).correlate(None)),
+            *where,
+            *(table.c[name] == value for name, value in filters.items()),
+        ]
+        if "is_deleted" in table.c:
+            conditions.append(not_(table.c.is_deleted))
+        count = select(func.count()).select_from(table).where(*conditions)
+        page = select(table).where(*conditions).order_by(table.c.id.desc()).limit(limit).offset(offset)
+        self._refuse_text(count)
+        async with self.postgres_database.transaction() as connection:
+            total = (await connection.execute(count)).scalar_one()
+        return await self.run_query(query=page), int(total)
+
+    # SQLAlchemy turns every value into a parameter; only hand-written SQL can let one through.
+    @staticmethod
+    def _refuse_text(query: Executable) -> None:
+        if any(isinstance(part, TextClause) for part in visitors.iterate(query)):
+            raise ValueError("query may not contain text(); build it with SQLAlchemy")

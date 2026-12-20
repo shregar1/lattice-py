@@ -1,10 +1,14 @@
 from typing import Any
 
+from abstractions.repository import RepositoryLayer
+from constants.layer.repository import Repository
 from factories.abstraction import IFactory
-from repositories import IRepository
+from repositories.blacklist import BlacklistRepository
 
 
-class RepositoryFactory(IFactory[IRepository]):
-    # Add each repository here under the name used to ask for it.
+class RepositoryFactory(IFactory[RepositoryLayer]):
+    # Add each repository here under its name in constants/layer/repository.py.
     def registry(self) -> dict[str, type[Any]]:
-        return {}
+        return {
+            Repository.BLACKLIST: BlacklistRepository,
+        }

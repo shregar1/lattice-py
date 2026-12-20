@@ -1,10 +1,14 @@
 from typing import Any
 
+from abstractions.model import ModelLayer
+from constants.layer.model import Model
 from factories.abstraction import IFactory
-from models import IModel
+from models.blacklist import Blacklist
 
 
-class ModelFactory(IFactory[IModel]):
-    # Add each model here under the name used to ask for it.
+class ModelFactory(IFactory[ModelLayer]):
+    # Add each model here under its name in constants/layer/model.py.
     def registry(self) -> dict[str, type[Any]]:
-        return {}
+        return {
+            Model.BLACKLIST: Blacklist,
+        }

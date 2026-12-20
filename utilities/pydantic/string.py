@@ -1,0 +1,204 @@
+from typing import Any, Dict, List, Optional, Self
+from zoneinfo import ZoneInfo
+
+from pydantic import AnyUrl, HttpUrl, TypeAdapter, validate_email
+from pydantic_core import PydanticCustomError
+
+from constants.auth import Auth
+from utilities.email_verification import email_domain, normalized_domain, reject_disposable_email
+from utilities.pydantic.abstraction import IField
+
+
+class StringField(IField):
+    RULES = {"allow_empty": True}
+
+
+class TextField(StringField):
+    RULES = {"description": "Long text", "examples": ["A few sentences of text."]}
+
+
+class DescriptionField(TextField):
+    RULES = {
+        "description": "What this is, in a few sentences",
+        "examples": ["Builds the booking API."],
+    }
+
+
+class NameField(StringField):
+    RULES = {
+        "description": "Name",
+        "examples": ["Asha Rao"],
+        "allow_empty": False,
+        "max_length": 255,
+    }
+
+
+# domains: the only domains accepted, as a list or a constants class. A subdomain is another domain.
+# allow_disposable: for signing in, where an older account may use a disposable address.
+class EmailField(StringField):
+    RULES = {
+        "allow_empty": False,
+        "allow_disposable": False,
+        "description": "Email address",
+        "examples": ["person@example.com"],
+        "max_length": 254,
+        "json_schema_extra": {"format": "email"},
+    }
+    CHECKED = IField.CHECKED | {"domains", "allow_disposable"}
+
+    domains: Optional[List[str]]
+
+    @classmethod
+    def create(cls, options: Dict[str, Any]) -> Self:
+        self = super().create(options)
+        domains = self.rules.get("domains")
+        self.domains = None if domains is None else self._domains(domains)
+        if self.domains is not None and "examples" not in options:
+            self.rules["examples"] = [f"person@{self.domains[0]}"]
+        return self
+
+    def check_rule(self, value: Any) -> Any:
+        value = validate_email(super().check_rule(value))[1]
+        self.check_domain(value)
+        return value if self.rules["allow_disposable"] else reject_disposable_email(value)
+
+    def check_domain(self, value: str) -> None:
+        if self.domains is not None and email_domain(value) not in self.domains:
+            raise PydanticCustomError(
+                "email_domain",
+                "Use an email address from: {domains}",
+                {"domains": ", ".join(self.domains)},
+            )
+
+    def documented(self) -> Dict[str, Any]:
+        found = super().documented()
+        return found if self.domains is None else {**found, "x-email-domains": self.domains}
+
+    @classmethod
+    def _domains(cls, domains: Any) -> List[str]:
+        if isinstance(domains, str):
+            raise TypeError("Give the domains as a list")
+        found = [normalized_domain(domain) for domain in cls.values(domains)]
+        for domain in found:
+            # Stops the app at start, and not at the first email, when a domain is misspelled.
+            validate_email(f"person@{domain}")
+        return found
+
+
+# Left out when the DTO is printed or logged.
+class SecretField(StringField):
+    RULES = {"description": "Secret value", "repr": False, "allow_empty": False}
+
+
+# The length is for a new password. Pass min_length=None where an old one is checked.
+class PasswordField(SecretField):
+    RULES = {
+        "description": "Password",
+        "min_length": Auth.PASSWORD_MIN_LENGTH,
+        "max_length": Auth.PASSWORD_MAX_LENGTH,
+        "json_schema_extra": {"format": "password"},
+    }
+
+
+class TokenField(SecretField):
+    RULES = {"description": "Token"}
+
+
+class OTPField(SecretField):
+    RULES = {"description": "One-time code", "examples": ["482913"], "pattern": r"^[0-9]{4,8}$"}
+
+
+class URLField(StringField):
+    RULES = {
+        "allow_empty": False,
+        "description": "URL",
+        "examples": ["https://example.com/page"],
+        "max_length": 2048,
+        "json_schema_extra": {"format": "uri"},
+    }
+    URL = TypeAdapter(AnyUrl)
+
+    def check_rule(self, value: Any) -> Any:
+        value = super().check_rule(value)
+        self.URL.validate_python(str(value))
+        # Pydantic adds a slash to a bare host, so the value stays as it was sent.
+        return value
+
+
+class HTTPURLField(URLField):
+    RULES = {"description": "Web address starting with http or https"}
+    URL = TypeAdapter(HttpUrl)
+
+
+class PhoneField(StringField):
+    RULES = {
+        "allow_empty": False,
+        "description": "Phone number, with or without the dialling code",
+        "examples": ["8000000001"],
+        "max_length": 32,
+        "pattern": r"^\+?[0-9(][0-9 ().-]{2,30}[0-9]$",
+    }
+
+
+class CodeField(StringField):
+    RULES = {
+        "description": "Lookup code",
+        "examples": ["FULL_TIME"],
+        "allow_empty": False,
+        "max_length": 255,
+    }
+
+
+class CurrencyCodeField(CodeField):
+    RULES = {
+        "description": "Currency code of three letters (ISO 4217)",
+        "examples": ["INR"],
+        "max_length": 3,
+        "pattern": r"^[A-Z]{3}$",
+    }
+
+
+# The country itself. A dialling code such as +91 is not one.
+class CountryCodeField(CodeField):
+    RULES = {
+        "description": "Country code of two letters (ISO 3166)",
+        "examples": ["IN"],
+        "max_length": 2,
+        "pattern": r"^[A-Z]{2}$",
+    }
+
+
+class DialCodeField(CodeField):
+    RULES = {
+        "description": "Dialling code of the country",
+        "examples": ["+91"],
+        "max_length": 5,
+        "pattern": r"^\+?[1-9][0-9]{0,3}$",
+    }
+
+
+class SlugField(StringField):
+    RULES = {
+        "allow_empty": False,
+        "description": "Name used in a URL",
+        "examples": ["sample-company"],
+        "max_length": 255,
+        "pattern": r"^[a-z0-9]+(?:-[a-z0-9]+)*$",
+    }
+
+
+class TimezoneField(StringField):
+    RULES = {
+        "allow_empty": False,
+        "description": "Time zone name",
+        "examples": ["Asia/Kolkata"],
+        "max_length": 100,
+    }
+
+    def check_rule(self, value: Any) -> Any:
+        value = super().check_rule(value)
+        try:
+            ZoneInfo(value)
+        except (OSError, ValueError, KeyError):
+            raise ValueError("Unknown time zone") from None
+        return value

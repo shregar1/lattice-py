@@ -1,11 +1,17 @@
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI
 
 from abstractions import ExceptionLayer
+from configurations.store import config_store
+from constants.middleware.blacklist import BlacklistType
 from middlewares import (
+    AgentAccessMiddleware,
+    BlacklistMiddleware,
     ExceptionMiddleware,
     PayloadSizeMiddleware,
     RequestContextMiddleware,
@@ -16,17 +22,41 @@ from middlewares import (
     WebSocketOriginMiddleware,
     WhitelistMiddleware,
 )
+from repositories.blacklist import BlacklistRepository
 from startup import logger
+from utilities.blacklist import BlacklistUtility
+from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.response import handle_exception
 
 load_dotenv()
 
-app = FastAPI(title=os.getenv("PROJECT_NAME", "lattice-py"))
+blacklist = BlacklistUtility()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    repository = BlacklistRepository() if config_store.url() else None
+    if repository:
+        await blacklist.start(repository)
+    else:
+        logger.warning("MONGO_URL not set; nobody is blocked by the blacklist")
+    try:
+        yield
+    finally:
+        if repository:
+            await repository.mongo_database.disconnect()
+        await PostgresDatabaseUtility().disconnect()
+
+
+app = FastAPI(title=os.getenv("PROJECT_NAME", "lattice-py"), lifespan=lifespan)
 app.add_exception_handler(ExceptionLayer, handle_exception)
 
 # The middleware added last runs first.
-# Keep this one first, so it runs after a login middleware has found the user.
+# The whitelist and the AFTER_LOGIN blacklist need the user, so add a login middleware right after them.
 app.add_middleware(WhitelistMiddleware)
+app.add_middleware(AgentAccessMiddleware)
+app.add_middleware(BlacklistMiddleware, blacklist=blacklist, types=BlacklistType.AFTER_LOGIN)
+app.add_middleware(BlacklistMiddleware, blacklist=blacklist, types=BlacklistType.BEFORE_LOGIN)
 app.add_middleware(WebSocketMessageMiddleware)
 app.add_middleware(WebSocketOriginMiddleware)
 app.add_middleware(WebSocketContextMiddleware)

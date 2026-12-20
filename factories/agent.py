@@ -1,10 +1,10 @@
 from typing import Any
 
-from agents import IAgent
+from abstractions.agent import AgentLayer
 from factories.abstraction import IFactory
 
 
-class AgentFactory(IFactory[IAgent]):
-    # Add each agent here under the name used to ask for it.
+class AgentFactory(IFactory[AgentLayer]):
+    # Add each agent here under its name in constants/layer/agent.py.
     def registry(self) -> dict[str, type[Any]]:
         return {}

@@ -1,31 +1,32 @@
-import json
-from pathlib import Path
-from typing import Annotated
+from typing import List
 
 import idna
-from pydantic import AfterValidator, EmailStr
 
-_DOMAINS = frozenset(
-    json.loads(
-        (Path(__file__).resolve().parents[1] / "constants/disposable_email_domains.json").read_text(
-            encoding="utf-8"
-        )
-    )
-)
+from constants.disposable_email import DisposableEmail
 
 
-def disposable_email_domains() -> list[str]:
-    return sorted(_DOMAINS)
+def disposable_email_domains() -> List[str]:
+    return sorted(DisposableEmail.DOMAINS)
 
 
-def is_disposable_email(email: str) -> bool:
-    domain = email.strip().rsplit("@", 1)[-1].rstrip(".")
+# Lower case, and written the way DNS does: münchen.de is xn--mnchen-3ya.de.
+def normalized_domain(domain: str) -> str:
+    domain = domain.strip().rstrip(".")
     try:
-        domain = idna.encode(domain, uts46=True).decode("ascii").lower()
+        return idna.encode(domain, uts46=True).decode("ascii").lower()
     except idna.IDNAError:
-        return False  # EmailStr handles malformed addresses.
+        return domain.lower()
+
+
+def email_domain(email: str) -> str:
+    return normalized_domain(email.strip().rsplit("@", 1)[-1])
+
+
+# A subdomain of a disposable domain is disposable too.
+def is_disposable_email(email: str) -> bool:
+    domain = email_domain(email)
     while domain:
-        if domain in _DOMAINS:
+        if domain in DisposableEmail.DOMAINS:
             return True
         domain = domain.partition(".")[2]
     return False
@@ -33,8 +34,7 @@ def is_disposable_email(email: str) -> bool:
 
 def reject_disposable_email(email: str) -> str:
     if is_disposable_email(email):
-        raise ValueError("Disposable email addresses are not accepted. Use a permanent email address.")
+        raise ValueError(
+            "Disposable email addresses are not accepted. Use a permanent email address."
+        )
     return email
-
-
-PermanentEmail = Annotated[EmailStr, AfterValidator(reject_disposable_email)]

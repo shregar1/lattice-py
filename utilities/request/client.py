@@ -3,6 +3,8 @@ from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
 
 from starlette.requests import HTTPConnection
 
+from constants.middleware.header import MiddlewareHeader
+from constants.middleware.websocket import WebSocketLimit
 from utilities.env import first_env
 
 
@@ -26,3 +28,11 @@ def client_ip(request: HTTPConnection) -> str:
         except ValueError:
             break
     return str(peer)
+
+
+def device_id(connection: HTTPConnection) -> str | None:
+    device = connection.headers.get(MiddlewareHeader.DEVICE_ID)
+    if connection.scope["type"] == "websocket":
+        # A browser cannot set headers on a WebSocket.
+        device = device or connection.query_params.get(WebSocketLimit.DEVICE_PARAM)
+    return device

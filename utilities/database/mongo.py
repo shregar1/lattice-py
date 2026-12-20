@@ -2,6 +2,7 @@ from typing import Any
 
 from pymongo import AsyncMongoClient
 
+from constants.mongo import MongoSetting
 from utilities.database.abstraction import IDatabaseUtility
 from utilities.env import first_env
 
@@ -11,13 +12,15 @@ class MongoDatabaseUtility(IDatabaseUtility):
         self, url: str | None = None, database: str | None = None, *args: Any, **kwargs: Any
     ) -> None:
         super().__init__(*args, **kwargs)
-        self.url = url or first_env("MONGO_URL")
-        self.database = database or first_env("MONGO_DATABASE")
+        self.url = url or first_env(MongoSetting.URL)
+        self.database = database or first_env(MongoSetting.DATABASE, default=MongoSetting.DEFAULT_DATABASE)
         self._client: AsyncMongoClient | None = None
 
     async def connect(self) -> AsyncMongoClient:
         if self._client is None:
-            self._client = AsyncMongoClient(self.url)
+            self._client = AsyncMongoClient(
+                self.url, serverSelectionTimeoutMS=MongoSetting.TIMEOUT_MS, tz_aware=True
+            )
         return self._client
 
     async def disconnect(self) -> None:

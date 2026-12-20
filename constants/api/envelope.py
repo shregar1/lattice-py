@@ -3,7 +3,7 @@ from typing import Final
 from constants.api.abstraction import IAPIConstant
 
 
-class APIResponseKey(IAPIConstant):
+class APIResponseField(IAPIConstant):
     TRANSACTION_URN: Final[str] = "transactionUrn"
     REFERENCE_URN: Final[str] = "referenceUrn"
     STATUS: Final[str] = "status"
@@ -15,13 +15,4 @@ class APIResponseKey(IAPIConstant):
 
     @property
     def entity(self) -> str:
-        return "APIResponseKey"
-
-
-class APIStatus(IAPIConstant):
-    SUCCESS: Final[str] = "SUCCESS"
-    FAILED: Final[str] = "FAILED"
-
-    @property
-    def entity(self) -> str:
-        return "APIStatus"
+        return "APIResponseField"

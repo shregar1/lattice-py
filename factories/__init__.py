@@ -1,33 +1,23 @@
-from factories.abstraction import IFactory
-from factories.agent import AgentFactory
-from factories.database import DatabaseFactory
-from factories.email import EmailFactory
-from factories.llm import LLMFactory
-from factories.messaging import MessagingFactory
-from factories.middleware import MiddlewareFactory
-from factories.model import ModelFactory
-from factories.orchestrator import OrchestratorFactory
-from factories.otp import OTPFactory
-from factories.payment import PaymentFactory
-from factories.repository import RepositoryFactory
-from factories.service import ServiceFactory
-from factories.storage import StorageFactory
-from factories.utility import UtilityFactory
+from importlib import import_module
+from typing import Any
 
-__all__ = [
-    "AgentFactory",
-    "DatabaseFactory",
-    "EmailFactory",
-    "IFactory",
-    "LLMFactory",
-    "MessagingFactory",
-    "MiddlewareFactory",
-    "ModelFactory",
-    "OTPFactory",
-    "OrchestratorFactory",
-    "PaymentFactory",
-    "RepositoryFactory",
-    "ServiceFactory",
-    "StorageFactory",
-    "UtilityFactory",
-]
+# Loaded on demand: the orchestrator and service factories import their whole layer.
+_EXPORTS = {
+    "AgentFactory": "factories.agent",
+    "ConfigurationFactory": "factories.configuration",
+    "ExceptionFactory": "factories.exception",
+    "MiddlewareFactory": "factories.middleware",
+    "ModelFactory": "factories.model",
+    "OrchestratorFactory": "factories.orchestrator",
+    "RepositoryFactory": "factories.repository",
+    "ServiceFactory": "factories.service",
+    "UtilityFactory": "factories.utility",
+}
+
+__all__ = list(_EXPORTS)
+
+
+def __getattr__(name: str) -> Any:
+    if name not in _EXPORTS:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return getattr(import_module(_EXPORTS[name]), name)

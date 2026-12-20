@@ -9,14 +9,16 @@ class ConfigurationLayer(ILayer, ABC):
     _instances: ClassVar[dict[type, Any]] = {}
     _lock: ClassVar[threading.RLock] = threading.RLock()
 
-    def __init__(self, config_path: str | None = None, *args: Any, **kwargs: Any) -> None:
+    def __init__(self, config_type: str, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.config_path = config_path
+        # Such as "auth_jwt" for configs/auth/jwt/config.json.
+        self.config_type = config_type
         self.config = self.load()
 
-    @abstractmethod
     def load(self) -> Any:
-        pass
+        from configurations.store import config_store
+
+        return self.validate(config_store.read(self.config_type))
 
     @abstractmethod
     def validate(self, config: dict[str, Any]) -> Any:

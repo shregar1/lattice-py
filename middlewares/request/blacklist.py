@@ -1,0 +1,58 @@
+from collections.abc import Sequence
+from typing import Any
+
+from starlette.requests import HTTPConnection
+from starlette.responses import Response
+from starlette.types import Receive, Scope, Send
+
+from constants.context import Context
+from constants.exception import ExceptionKey, ExceptionMessage
+from constants.http import HTTPStatus
+from constants.middleware.blacklist import BlacklistType
+from middlewares.abstraction import IMiddleware
+from utilities.blacklist import BlacklistUtility
+from utilities.request.client import client_ip, device_id
+from utilities.response import error_response
+from utilities.websocket import refuse_websocket
+
+
+class BlacklistMiddleware(IMiddleware):
+    def __init__(
+        self, app: Any, blacklist: BlacklistUtility, types: Sequence[str], *args: Any, **kwargs: Any
+    ) -> None:
+        super().__init__(app, *args, **kwargs)
+        self.blacklist = blacklist
+        self.types = tuple(types)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "websocket":
+            await super().__call__(scope, receive, send)
+            return
+        refusal = self._refusal(HTTPConnection(scope))
+        if refusal is not None:
+            await refuse_websocket(refusal, scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+    async def dispatch(self, request: Any, call_next: Any) -> Any:
+        refusal = self._refusal(request)
+        return refusal if refusal is not None else await call_next(request)
+
+    def _refusal(self, connection: HTTPConnection) -> Response | None:
+        caller = self._caller(connection)
+        if not any(self.blacklist.is_blocked(name, caller[name]) for name in self.types):
+            return None
+        return error_response(HTTPStatus.FORBIDDEN, ExceptionKey.FORBIDDEN, ExceptionMessage.FORBIDDEN)
+
+    @staticmethod
+    def _caller(connection: HTTPConnection) -> dict[str, Any]:
+        return {
+            BlacklistType.IP: client_ip(connection),
+            BlacklistType.DEVICE: device_id(connection),
+            BlacklistType.USER: getattr(connection.state, Context.USER_URN, None),
+            BlacklistType.TENANT: getattr(connection.state, Context.TENANT_URN, None),
+        }
+
+    @property
+    def entity(self) -> str:
+        return type(self).__name__

@@ -1,3 +1,4 @@
 from repositories.abstraction import IRepository
+from repositories.document import IDocumentRepository
 
-__all__ = ["IRepository"]
+__all__ = ["IDocumentRepository", "IRepository"]

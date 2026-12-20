@@ -10,14 +10,6 @@ if TYPE_CHECKING:
 API_ATTRIBUTE = "__api__"
 
 
-def api(definition: "APIDTO", *, dependencies: Sequence[params.Depends] = ()) -> Callable:
-    def decorator(handle: Callable) -> Callable:
-        setattr(handle, API_ATTRIBUTE, (definition, tuple(dependencies)))
-        return handle
-
-    return decorator
-
-
 def add_api(
     router: APIRouter,
     endpoint: Callable,
@@ -25,7 +17,7 @@ def add_api(
     definition: "APIDTO",
     dependencies: Sequence[params.Depends],
 ) -> None:
-    path = definition.path.removeprefix(router.prefix)
+    path = definition.url.removeprefix(router.prefix)
     if definition.method == "WEBSOCKET":
         router.add_api_websocket_route(path, endpoint, name, dependencies=dependencies)
         return
@@ -35,6 +27,7 @@ def add_api(
         name=name,
         methods=[definition.method],
         summary=definition.summary,
+        description=definition.description.text(definition.user_types),
         tags=list(definition.tags),
         response_model=definition.response_model,
         status_code=definition.status_code,
