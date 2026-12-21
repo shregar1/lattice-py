@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 
 from utilities.abstraction import IUtility
-from utilities.hmac import HMACUtility
+from utilities.security.hmac import HMACUtility
 
 
 class WebhookUtility(IUtility):

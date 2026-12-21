@@ -5,7 +5,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from constants.middleware import MiddlewareHeader, UnhandledException
 from startup import logger
-from utilities.response import error_response
+from utilities.request.response import error_response
 
 
 class ExceptionMiddleware:

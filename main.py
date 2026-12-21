@@ -25,9 +25,9 @@ from middlewares import (
 )
 from repositories.blacklist import BlacklistRepository
 from startup import logger
-from utilities.blacklist import BlacklistUtility
 from utilities.database.postgres import PostgresDatabaseUtility
-from utilities.response import handle_database_error, handle_exception
+from utilities.request.response import handle_database_error, handle_exception
+from utilities.security.blacklist import BlacklistUtility
 
 load_dotenv()
 

@@ -21,7 +21,7 @@ from middlewares.abstraction import IMiddleware
 from utilities.env import first_env
 from utilities.request.client import client_ip
 from utilities.request.context import get_request_context
-from utilities.response import error_response
+from utilities.request.response import error_response
 from utilities.websocket import refuse_websocket
 
 # Sliding window log: one sorted-set entry per accepted request, scored in microseconds.

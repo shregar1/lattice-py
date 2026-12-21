@@ -10,9 +10,9 @@ from constants.exception import ExceptionKey, ExceptionMessage
 from constants.http import HTTPStatus
 from constants.middleware.blacklist import BlacklistType
 from middlewares.abstraction import IMiddleware
-from utilities.blacklist import BlacklistUtility
 from utilities.request.client import client_ip, device_id
-from utilities.response import error_response
+from utilities.request.response import error_response
+from utilities.security.blacklist import BlacklistUtility
 from utilities.websocket import refuse_websocket
 
 

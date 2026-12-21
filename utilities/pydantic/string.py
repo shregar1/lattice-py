@@ -5,7 +5,7 @@ from pydantic import AnyUrl, HttpUrl, TypeAdapter, validate_email
 from pydantic_core import PydanticCustomError
 
 from constants.auth import Auth
-from utilities.email_verification import email_domain, normalized_domain, reject_disposable_email
+from utilities.email.verification import email_domain, normalized_domain, reject_disposable_email
 from utilities.pydantic.abstraction import IField
 
 

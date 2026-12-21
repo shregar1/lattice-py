@@ -22,7 +22,7 @@ from mcp_server.backend import Backend
 from mcp_server.sign_in import SignInPage
 from mcp_server.tools import ToolCatalog
 from utilities.agent_tool import AgentToolUtility
-from utilities.key import KeyUtility
+from utilities.security.key import KeyUtility
 
 
 # Gives one agent's tools to AI apps over MCP. Run one server for each agent.

@@ -10,7 +10,7 @@ from constants.http import HTTPMethod
 from constants.middleware import PayloadSize
 from dtos.middleware import APIDTO, PayloadSizeDTO
 from utilities.env import EnvUtility
-from utilities.response import error_response
+from utilities.request.response import error_response
 
 
 class PayloadRejected(Exception):

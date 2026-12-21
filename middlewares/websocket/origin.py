@@ -8,7 +8,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from constants.exception import ExceptionKey
 from constants.http import HTTPStatus
 from utilities.env import first_env
-from utilities.response import error_response
+from utilities.request.response import error_response
 from utilities.websocket import refuse_websocket
 
 

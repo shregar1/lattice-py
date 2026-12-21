@@ -10,9 +10,9 @@ from constants.exception import ExceptionKey
 from constants.http import HTTPMethod, HTTPStatus
 from constants.middleware.websocket import WebSocketLimit
 from middlewares.abstraction import IMiddleware
-from utilities.jwt import JWTUtility
 from utilities.request.context import set_request_context
-from utilities.response import error_response
+from utilities.request.response import error_response
+from utilities.security.jwt import JWTUtility
 from utilities.websocket import refuse_websocket
 
 

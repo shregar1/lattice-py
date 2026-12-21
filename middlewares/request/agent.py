@@ -14,9 +14,9 @@ from constants.middleware.agent import AgentAccess
 from dtos.middleware.api import APIDTO
 from middlewares.abstraction import IMiddleware
 from utilities.agent_tool import AgentToolUtility
-from utilities.key import KeyUtility
 from utilities.request.context import set_request_context
-from utilities.response import error_response
+from utilities.request.response import error_response
+from utilities.security.key import KeyUtility
 from utilities.websocket import refuse_websocket
 
 

@@ -8,7 +8,7 @@ from constants.http import HTTPStatus
 from constants.middleware import MiddlewareHeader
 from middlewares.abstraction import IMiddleware
 from utilities.crypto.ecdh import ECDHUtility
-from utilities.response import error_response
+from utilities.request.response import error_response
 
 
 class ECDHDecryptionMiddleware(IMiddleware):

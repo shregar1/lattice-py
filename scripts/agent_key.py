@@ -1,4 +1,4 @@
-from utilities.key import KeyUtility
+from utilities.security.key import KeyUtility
 
 
 # Makes a key for an agent or for the MCP server. The key is shown once: give it to the MCP

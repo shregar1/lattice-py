@@ -13,7 +13,7 @@ from dtos.middleware.api import APIDTO
 from dtos.middleware.whitelist import WhitelistConditionDTO, WhitelistRuleDTO
 from middlewares.abstraction import IMiddleware
 from utilities.request.client import client_ip, device_id
-from utilities.response import error_response
+from utilities.request.response import error_response
 from utilities.websocket import refuse_websocket
 
 

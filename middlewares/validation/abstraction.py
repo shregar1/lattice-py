@@ -8,7 +8,7 @@ from starlette.responses import Response
 from constants.exception import ExceptionKey
 from constants.http import HTTPStatus
 from middlewares.abstraction import IMiddleware
-from utilities.response import error_response
+from utilities.request.response import error_response
 
 
 class IValidationMiddleware(IMiddleware):
