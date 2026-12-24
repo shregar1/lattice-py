@@ -10,12 +10,13 @@ from pydantic_core import PydanticCustomError, PydanticKnownError
 # The base of every field. Written beside the type: email: str = EmailField(description="...").
 # A child keeps the rules and the checks of its parent and adds its own.
 class IField:
-    # What pydantic's Field takes, and: allow_empty for "", choices for the only allowed values.
+    # What pydantic's Field takes, and: allow_empty for "", choices for the only allowed values,
+    # max_items for the longest list inside a value that has no type of its own.
     # A pattern describes the whole value.
     RULES: ClassVar[Dict[str, Any]] = {}
     # The rules checked here. Every other one goes to pydantic.
     CHECKED: ClassVar[FrozenSet[str]] = frozenset(
-        {"allow_empty", "choices", "pattern", "min_length", "max_length"}
+        {"allow_empty", "choices", "pattern", "min_length", "max_length", "max_items"}
         | {"ge", "gt", "le", "lt", "multiple_of"}
     )
     # The null character, and half of a surrogate pair.
@@ -87,6 +88,7 @@ class IField:
             return check_type(value)
         value = check_type(value)
         self.check_size(value)
+        self.check_items(value)
         self.check_pattern(value)
         self.check_choices(value)
         return self.check_rule(value)
@@ -101,9 +103,7 @@ class IField:
             elif isinstance(item, (list, tuple, set, frozenset)):
                 waiting += item
             elif isinstance(item, str) and self.UNSTORABLE.search(item):
-                raise PydanticCustomError(
-                    "invalid_text", "Text has a character that is not allowed"
-                )
+                raise PydanticCustomError("invalid_text", "Text has a character that is not allowed")
 
     # 1. Null and empty. True means that the value may be empty, so only its type is left to check.
     def check_empty(self, value: Any, check_type: Any) -> bool:
@@ -136,6 +136,22 @@ class IField:
             if limit is not None and not self._in_range(rule, value, limit):
                 raise PydanticKnownError(error, {rule: limit})
 
+    # Lists inside an open value. An item with a type of its own has checked its lists already.
+    def check_items(self, value: Any) -> None:
+        limit = self.rules.get("max_items")
+        if limit is None:
+            return
+        # The list of a ListField has its own max_length.
+        waiting = [*value] if value and "max_length" in self.rules else [value]
+        while waiting:
+            item = waiting.pop()
+            if isinstance(item, dict):
+                waiting += item.values()
+            elif isinstance(item, (list, tuple, set, frozenset)):
+                if len(item) > limit:
+                    raise self._length_error("too_long", "max_length", limit, len(item), True)
+                waiting += item
+
     # 4. Regex.
     def check_pattern(self, value: Any) -> None:
         pattern = self.rules.get("pattern")
@@ -147,9 +163,7 @@ class IField:
         plain = value.value if isinstance(value, Enum) else value
         if self.choices is not None and plain not in self.choices:
             expected = ", ".join(map(str, self.choices))
-            raise PydanticCustomError(
-                "not_a_choice", "Must be one of: {expected}", {"expected": expected}
-            )
+            raise PydanticCustomError("not_a_choice", "Must be one of: {expected}", {"expected": expected})
 
     # 6. What no rule above can say. Raise ValueError, or return the value to keep.
     def check_rule(self, value: Any) -> Any:
@@ -194,7 +208,5 @@ class IField:
     @staticmethod
     def _length_error(error: str, rule: str, limit: int, size: int, is_list: bool) -> Exception:
         if is_list:
-            return PydanticKnownError(
-                error, {"field_type": "List", rule: limit, "actual_length": size}
-            )
+            return PydanticKnownError(error, {"field_type": "List", rule: limit, "actual_length": size})
         return PydanticKnownError(f"string_{error}", {rule: limit})

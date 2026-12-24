@@ -12,6 +12,7 @@ from exceptions.http.errors import (
     UnauthorizedException,
     UnprocessableEntityException,
 )
+from exceptions.http.still_in_use import StillInUseException
 
 __all__ = [
     "BadGatewayException",
@@ -23,6 +24,7 @@ __all__ = [
     "IHTTPException",
     "NotFoundException",
     "PayloadTooLargeException",
+    "StillInUseException",
     "TooManyRequestsException",
     "UnauthorizedException",
     "UnprocessableEntityException",

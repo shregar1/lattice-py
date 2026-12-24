@@ -176,7 +176,11 @@ class IRepository(RepositoryLayer):
     def _readable(self, user_id: int, tenant_id: int) -> Select[Any]:
         return self._owned(user_id, tenant_id)
 
-    # One page of the rows the account may read, newest first, and how many there are in all.
+    # The order of owned_page: newest first. End an override with the id, so no row is on two pages.
+    def _page_order(self) -> tuple[ColumnElement[Any], ...]:
+        return (self.model.__table__.c.id.desc(),)
+
+    # One page of the rows the account may read, and how many there are in all.
     async def owned_page(
         self,
         user_id: int,
@@ -195,7 +199,7 @@ class IRepository(RepositoryLayer):
         if "is_deleted" in table.c:
             conditions.append(not_(table.c.is_deleted))
         count = select(func.count()).select_from(table).where(*conditions)
-        page = select(table).where(*conditions).order_by(table.c.id.desc()).limit(limit).offset(offset)
+        page = select(table).where(*conditions).order_by(*self._page_order()).limit(limit).offset(offset)
         self._refuse_text(count)
         async with self.postgres_database.transaction() as connection:
             total = (await connection.execute(count)).scalar_one()

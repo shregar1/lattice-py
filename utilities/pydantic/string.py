@@ -58,7 +58,7 @@ class EmailField(StringField):
         return self
 
     def check_rule(self, value: Any) -> Any:
-        value = validate_email(super().check_rule(value))[1]
+        value = validate_email(super().check_rule(value))[1].lower()
         self.check_domain(value)
         return value if self.rules["allow_disposable"] else reject_disposable_email(value)
 

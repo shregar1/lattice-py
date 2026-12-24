@@ -1,7 +1,7 @@
 import json
 from typing import Any
 
-from cryptography.exceptions import InvalidTag
+from cryptography.exceptions import InvalidTag, UnsupportedAlgorithm
 
 from constants.exception import ExceptionKey
 from constants.http import HTTPStatus
@@ -30,7 +30,16 @@ class ECDHDecryptionMiddleware(IMiddleware):
         )
         try:
             decrypted = self.ecdh_utility.decrypt(envelope, public_key)
-        except (InvalidTag, ValueError, KeyError, TypeError, AttributeError):
+        except (
+            InvalidTag,
+            UnsupportedAlgorithm,
+            ValueError,
+            KeyError,
+            TypeError,
+            AttributeError,
+            # Lists nested too deep to read.
+            RecursionError,
+        ):
             return error_response(
                 HTTPStatus.BAD_REQUEST, ExceptionKey.BAD_INPUT, "The encrypted payload could not be read"
             )

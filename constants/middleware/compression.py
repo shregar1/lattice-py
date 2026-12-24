@@ -1,0 +1,22 @@
+from typing import Final, FrozenSet, Tuple
+
+from constants.abstraction import IConstant
+from constants.http.status import HTTPStatus
+
+
+class Compression(IConstant):
+    # From 0 to 11. Higher is smaller but much slower, and answers are compressed on every call.
+    QUALITY: Final[int] = 4
+    # Below this the answer fits in one packet either way.
+    MINIMUM_BYTES: Final[int] = 1024
+    # From this size on, compressing would hold up the other requests.
+    BACKGROUND_BYTES: Final[int] = 64 * 1024
+    TEXT_ENDINGS: Final[Tuple[str, ...]] = ("/json", "+json", "/xml", "+xml", "/javascript")
+    STREAMED_TYPES: Final[FrozenSet[str]] = frozenset({"text/event-stream"})
+    SKIPPED_STATUSES: Final[FrozenSet[int]] = frozenset(
+        {HTTPStatus.NO_CONTENT, HTTPStatus.PARTIAL_CONTENT, HTTPStatus.NOT_MODIFIED}
+    )
+
+    @property
+    def entity(self) -> str:
+        return "Compression"

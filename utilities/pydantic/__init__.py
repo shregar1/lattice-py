@@ -1,6 +1,6 @@
 from utilities.pydantic.abstraction import IField
 from utilities.pydantic.boolean import BooleanField, StringBooleanField
-from utilities.pydantic.date import DateField
+from utilities.pydantic.date import DateField, IDateField
 from utilities.pydantic.date_time import CreatedAtField, DateTimeField, ExpiresAtField
 from utilities.pydantic.decimal import DecimalField, MoneyField, PercentageField
 from utilities.pydantic.dict import DictField, JSONField
@@ -58,6 +58,7 @@ __all__ = [
     "FloatField",
     "HTTPURLField",
     "IDField",
+    "IDateField",
     "IField",
     "IdentifierField",
     "IntegerField",

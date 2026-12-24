@@ -9,6 +9,8 @@ class HTTPStatus(IHTTPConstant):
     CREATED: Final[int] = 201
     ACCEPTED: Final[int] = 202
     NO_CONTENT: Final[int] = 204
+    PARTIAL_CONTENT: Final[int] = 206
+    NOT_MODIFIED: Final[int] = 304
     MOVED_PERMANENTLY: Final[int] = 301
     FOUND: Final[int] = 302
     SEE_OTHER: Final[int] = 303

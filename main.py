@@ -13,7 +13,9 @@ from constants.middleware.blacklist import BlacklistType
 from middlewares import (
     AgentAccessMiddleware,
     BlacklistMiddleware,
+    CompressionMiddleware,
     ExceptionMiddleware,
+    PathMiddleware,
     PayloadSizeMiddleware,
     RequestContextMiddleware,
     SecurityHeadersMiddleware,
@@ -64,8 +66,10 @@ app.add_middleware(WebSocketOriginMiddleware)
 app.add_middleware(WebSocketContextMiddleware)
 app.add_middleware(WebSocketExceptionMiddleware)
 app.add_middleware(PayloadSizeMiddleware)
+app.add_middleware(PathMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestContextMiddleware)
+app.add_middleware(CompressionMiddleware)
 # Keep this one last, so it also catches errors raised by the other middlewares.
 app.add_middleware(ExceptionMiddleware)
 

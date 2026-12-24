@@ -10,7 +10,9 @@ class GenerateTextServiceOutputDTO(ILLMServiceDTO):
     model_config = ConfigDict(json_schema_extra={"description": "What the language model answered."})
 
     text: str = TextField(description="Answer as the model wrote it")
-    data: Any = JSONField(default=None, description="Answer read as JSON, when JSON was asked for")
+    data: Any = JSONField(
+        default=None, max_items=None, description="Answer read as JSON, when JSON was asked for"
+    )
     provider: str = StringField(description="Provider that was asked", examples=["anthropic"])
     model: str = StringField(description="Model that answered", examples=["claude-opus-5-5"])
     input_tokens: int | None = CountField(

@@ -6,7 +6,8 @@ from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from constants.http import HTTPMethod
+from constants.exception import ExceptionKey, ExceptionMessage
+from constants.http import HTTPMethod, HTTPStatus
 from constants.middleware import PayloadSize
 from dtos.middleware import APIDTO, PayloadSizeDTO
 from utilities.env import EnvUtility
@@ -240,7 +241,14 @@ class PayloadSizeMiddleware:
     def _counter(content_type: str, limits: PayloadSizeDTO) -> BodyCounter:
         kind, options = parse_options_header(content_type)
         if kind == b"multipart/form-data" and options.get(b"boundary"):
-            return MultipartCounter(limits, options[b"boundary"])
+            try:
+                return MultipartCounter(limits, options[b"boundary"])
+            except FormParserError as error:
+                raise PayloadRejected(
+                    HTTPStatus.BAD_REQUEST,
+                    ExceptionKey.BAD_INPUT,
+                    ExceptionMessage.MULTIPART_BOUNDARY_TOO_LONG,
+                ) from error
         if kind.startswith(b"multipart/"):
             return BodyCounter("The upload", limits.min_upload_bytes, limits.max_upload_bytes)
         is_text = (

@@ -8,6 +8,7 @@ from abstractions.exception import ExceptionLayer
 from constants.api.envelope import APIResponseField
 from constants.api.status import APIStatus
 from exceptions.http.column_value import ColumnValueException
+from exceptions.http.still_in_use import StillInUseException
 from utilities.request.context import get_request_context
 
 
@@ -40,7 +41,7 @@ async def handle_exception(request: Request, exc: ExceptionLayer) -> JSONRespons
 
 
 async def handle_database_error(request: Request, exc: DBAPIError) -> JSONResponse:
-    refused = ColumnValueException.of_database(exc)
+    refused = ColumnValueException.of_database(exc) or StillInUseException.of_database(exc)
     if refused is None:
         raise exc
     return await handle_exception(request, refused)

@@ -1,11 +1,12 @@
 import json
 from typing import Any
 
+from constants.request_list import RequestList
 from utilities.pydantic.abstraction import IField
 
 
 class DictField(IField):
-    RULES = {"description": "Values by name"}
+    RULES = {"description": "Values by name", "max_items": RequestList.MAX_ITEMS}
     LENGTH_NAME = "Properties"
 
 

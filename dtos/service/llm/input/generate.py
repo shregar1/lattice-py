@@ -32,6 +32,7 @@ class GenerateTextServiceInputDTO(ILLMServiceDTO):
         default=False, description="Whether the answer must be JSON. It is then in data as well."
     )
     response_schema: dict[str, Any] | None = DictField(
+        max_items=None,
         default=None,
         description="JSON schema of the answer. It asks for JSON by itself.",
         examples=[{"type": "object", "properties": {"title": {"type": "string"}}}],
