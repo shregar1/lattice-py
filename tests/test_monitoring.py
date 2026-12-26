@@ -57,7 +57,7 @@ async def test_only_completed_readiness_checks_advance_heartbeat(tmp_path, monke
         assert await heartbeat() == 120
 
 
-@pytest.mark.parametrize("timer", ["backup", "reconcile"])
+@pytest.mark.parametrize("timer", ["backup", "reconcile", "prune"])
 def test_timer_service_reports_outcome_and_recovers(tmp_path, monkeypatch, timer):
     service = Path(__file__).resolve().parents[1] / "deploy" / f"lattice-{timer}.service"
     config = service.read_text()

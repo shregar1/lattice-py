@@ -8,17 +8,18 @@
 
 ## Monitor the daily jobs
 
-The [backup](../deploy/lattice-backup.service) and [reconciliation](../deploy/lattice-reconcile.service) units publish the last completion time and success flag from systemd's `SERVICE_RESULT` after each run. Each service writes a separate, atomically replaced `.prom` file under its own `StateDirectory`. These files contain only numeric samples and fixed job names. Keep backup data and service secrets private.
+The [backup](../deploy/lattice-backup.service), [reconciliation](../deploy/lattice-reconcile.service) and [log retention](../deploy/lattice-prune.service) units publish the last completion time and success flag from systemd's `SERVICE_RESULT` after each run. Each service writes a separate, atomically replaced `.prom` file under its own `StateDirectory`. These files contain only numeric samples and fixed job names. Keep backup data and service secrets private.
 
 1. On each host running both timers, configure Node Exporter's textfile collector with `--collector.textfile.directory=/var/lib/node_exporter/textfile_collector`. Make these links in that directory and grant the collector read access.
 
    ```sh
    ln -s /var/lib/lattice-metrics/backup/lattice_backup.prom lattice_backup.prom
    ln -s /var/lib/lattice-metrics/reconcile/lattice_reconcile.prom lattice_reconcile.prom
+   ln -s /var/lib/lattice-metrics/prune/lattice_prune.prom lattice_prune.prom
    ```
 
 2. Replace the `lattice-jobs` scrape target with the private, TLS-protected exporter endpoint. Verify both jobs have completed at least once and `lattice_timer_success{job="lattice-jobs"}` reports 1 for each. If you use another scheduler, publish the same two gauges or omit the `lattice-jobs` scrape job and alert group together.
-3. A failed job alerts immediately after scraping. A missing exporter or incomplete pair of result files alerts after five minutes. A completion older than 26 hours alerts even if the last run succeeded. Inspect `journalctl -u lattice-backup.service` or `journalctl -u lattice-reconcile.service` and confirm the next run succeeds. Reconciliation reports unresolved attempts as failures.
+3. A failed job alerts immediately after scraping. A missing exporter or incomplete pair of backup and reconciliation result files alerts after five minutes. The retention job is covered by the failure and overdue alerts once it has run. A completion older than 26 hours alerts even if the last run succeeded. Inspect `journalctl -u lattice-backup.service` or `journalctl -u lattice-reconcile.service` and confirm the next run succeeds. Reconciliation reports unresolved attempts as failures.
 
 Run `promtool test rules lattice.rules.test.yml` from `deploy/monitoring` to check probe and timer alert transitions.
 
@@ -27,6 +28,8 @@ Run `promtool test rules lattice.rules.test.yml` from `deploy/monitoring` to che
 - **Upload cleanup or uncertain commit** — Check the affected database and bucket. Run `python -m scripts.reconcile_uploads` for a read-only report. Verify committed metadata before deleting anything. A recent attempt may still be inside the cleanup grace period.
 - **Stale blacklist** — Restore MongoDB reads. Verify `lattice_blacklist_ready` returns to 1 and the snapshot age drops below `BLACKLIST_MAX_STALE_SECONDS`.
 - **Scanner failure** — Check the clamd socket and service. Scanner rejections count blocked files separately.
+- **Staff audit write failed** — Admin metadata reads return 500 until audit rows commit. Check PostgreSQL and the runtime role's INSERT on `public.staff_access_log`.
+- **Transaction log dropped** — Summaries were lost to a full queue, a database error or a shutdown timeout. Check PostgreSQL and pool saturation. The stderr line for each request still exists for the gap.
 - **Redis fallback** — Each worker enforces quotas independently during the outage. Restore Redis and verify the fallback counter stops increasing under traffic.
 
 Tune thresholds against normal traffic. The error alert requires over 5% server errors and at least 100 HTTP requests per worker in a rolling five-minute window for three minutes. HTTP totals include probes. Counter increases are estimates and can miss events before the first scrape, so retain application logs for incident review.

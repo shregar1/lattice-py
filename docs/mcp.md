@@ -54,6 +54,17 @@ The MCP worker posts JSON with `email`, `password` and `agent` to the login endp
 
 Use the actual expiry in Unix seconds. The API token must pass the API's JWT checks and carry the same `sub` as `user_urn`, `user_type_code=ADMIN`, `agent=DOCUMENT_READER`, and the appropriate `tenant_urn` when applicable. Login refusals may use HTTP 401 or 403. Keep passwords, tokens and sign-in query strings out of access logs.
 
+## Deploy as a service
+
+The release bundle carries a second locked requirement set for the worker, `requirements-mcp.txt`, covered by the same manifest digest as the API's. On the worker host:
+
+1. Create the unprivileged `lattice-mcp` user and `/srv/lattice-mcp`, writable by the release operator and read-only to the service user. Install [lattice-mcp.service](../deploy/lattice-mcp.service) under `/etc/systemd/system`, reload systemd and enable it.
+2. Put the settings above in `/etc/lattice/mcp.env`, readable only by root and the release operator. Add `LATTICE_CONFIG_DIR` and exactly one unquoted line `LATTICE_STAGE=staging` or `LATTICE_STAGE=production`. The deployment refuses a stage that differs from this file.
+3. Deploy with `python3 deploy/release.py mcp /path/to/bundle --digest DIGEST --stage staging`, or choose `mcp-staging` or `mcp-production` in the [release workflow](../.github/workflows/release.yml) with self-hosted runners labeled `lattice-mcp-staging` and `lattice-mcp-production`. It verifies the bundle, installs it with hash-checked dependencies, switches `/srv/lattice-mcp/current`, restarts the unit and waits up to a minute for `GET /health` on `MCP_HOST` and `MCP_PORT`.
+4. A failed restart or health check restores the previous installation. To go back later, run `python3 deploy/release.py rollback-mcp --stage staging` on the host.
+
+The health check confirms the worker is listening. It does not identify the running bundle, so confirm `/srv/lattice-mcp/current` after a deployment. Deploy the API first when a release changes the metadata route.
+
 ## Run and verify
 
 Run `python -m mcp_server`. The default bind address is `127.0.0.1` on port `8100`. Adjust `MCP_HOST` and `MCP_PORT` as needed. Forward the public host through the TLS proxy and connect the MCP client to `https://mcp.example.org/mcp`. After sign-in, list tools and call `document_metadata` with an existing document UUID in `urn`. Verify that another account's document is unavailable.

@@ -2,6 +2,8 @@ import hashlib
 import io
 import json
 import os
+import re
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -43,6 +45,73 @@ class FakeS3:
 
     def list_multipart_uploads(self, **kwargs):
         return {"IsTruncated": False}
+
+
+def test_backup_covers_every_migrated_table():
+    created = set()
+    for sql in migrations._scripts().values():
+        created.update(re.findall(r"CREATE TABLE public\.(\w+)", sql))
+    assert created and created | {"lattice_migrations", "document_id_seq"} == set(backup.TABLES)
+
+
+@asynccontextmanager
+async def disposable_databases(count):
+    admin_url = postgres_url(os.environ["LATTICE_TEST_DATABASE_URL"])
+    admin = PostgresDatabaseUtility(admin_url)
+    created, databases = [], []
+    try:
+        async with admin.engine.connect() as connection:
+            await connection.execution_options(isolation_level="AUTOCOMMIT")
+            for _ in range(count):
+                name = "lattice_restore_test_" + uuid4().hex
+                await connection.exec_driver_sql(f'CREATE DATABASE "{name}" TEMPLATE template0')
+                created.append(name)
+                url = make_url(admin_url).set(database=name).render_as_string(hide_password=False)
+                databases.append(PostgresDatabaseUtility(url, pool_size=2))
+        yield databases
+    finally:
+        for database in databases:
+            await database.disconnect()
+        try:
+            async with admin.engine.connect() as connection:
+                await connection.execution_options(isolation_level="AUTOCOMMIT")
+                for name in created:
+                    await connection.exec_driver_sql(f'DROP DATABASE "{name}"')
+        finally:
+            await admin.disconnect()
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not os.getenv("LATTICE_TEST_DATABASE_URL"), reason="No disposable PostgreSQL configured")
+async def test_snapshot_must_match_the_migrated_schema(tmp_path, monkeypatch):
+    client = FakeS3()
+    async with disposable_databases(2) as (source, target):
+        await migrate(source)
+        await bind_storage(source, "source")
+        # A rolled-back release still runs its daily backup against the newer schema.
+        older = dict(list(migrations._scripts().items())[:-1])
+        with monkeypatch.context() as patch:
+            patch.setattr(migrations, "_scripts", lambda: older)
+            with pytest.raises(ValueError, match="migrations differ"):
+                await backup.create(tmp_path / "older-tool", source.url, "source", client)
+        assert not (tmp_path / "older-tool" / "manifest.sha256").exists()
+
+        # An archive from a tool without that guard records 0004 but omits its tables.
+        root = tmp_path / "partial"
+        with monkeypatch.context() as patch:
+            patch.setattr(backup, "TABLES", tuple(t for t in backup.TABLES if not t.endswith("_log")))
+            await backup.create(root, source.url, "source", client)
+        assert backup.verify(root)["migrations"] == list(migrations._scripts())
+        with pytest.raises(ValueError, match="omits tables"):
+            await backup.restore(root, target.url, "target", client)
+        assert not await target.fetch_one(text("SELECT 1 FROM public.lattice_storage"))
+
+        newer = tmp_path / "newer"
+        await backup.create(newer, source.url, "source", client)
+        with monkeypatch.context() as patch:
+            patch.setattr(migrations, "_scripts", lambda: older)
+            with pytest.raises(ValueError, match="migrations differ"):
+                await backup.restore(newer, target.url, "other", FakeS3())
 
 
 def legacy_manifest(tmp_path, name, key):
@@ -264,6 +333,13 @@ async def test_disposable_snapshot_roundtrip(tmp_path, legacy, monkeypatch):
                 created_at=datetime.now(UTC),
                 sha256=checksum,
             )
+            await source.execute(
+                text("""
+                INSERT INTO public.staff_access_log
+                    (transaction_urn, api_name, data_kind, record_urn, user_urn, ip_address)
+                VALUES (:id, 'read', 'DOCUMENT_METADATA', :urn, 'admin', '192.0.2.1')
+            """).bindparams(id=uuid4(), urn=urn)
+            )
             with pytest.raises(StorageMismatch):
                 await backup.create(tmp_path / "mismatch", source.url, "other", client)
             client.objects["source", key] = b"wrong"
@@ -311,6 +387,8 @@ async def test_disposable_snapshot_roundtrip(tmp_path, legacy, monkeypatch):
         assert row["sha256"] == (None if legacy else checksum)
         assert client.objects["target", row["storage_key"]] == b"hello"
         assert await migrate(target) == []
+        audits = await target.fetch(text("SELECT record_urn FROM public.staff_access_log"))
+        assert [row["record_urn"] for row in audits] == ([] if legacy else [urn])
         with pytest.raises(ValueError, match="database must be empty"):
             await backup.restore(root, target.url, "other-target", client)
     finally:

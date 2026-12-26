@@ -22,6 +22,11 @@ def _scripts() -> dict[str, str]:
     return {script.name: script.read_text(encoding="utf-8") for script in scripts}
 
 
+def checksums() -> dict[str, str]:
+    """The packaged history, in the order and form recorded in public.lattice_migrations."""
+    return {name: sha256(sql.encode()).hexdigest() for name, sql in _scripts().items()}
+
+
 async def migrate(database: PostgresDatabaseUtility) -> list[str]:
     scripts = _scripts()
     checksums = {name: sha256(sql.encode()).hexdigest() for name, sql in scripts.items()}

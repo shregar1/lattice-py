@@ -59,7 +59,7 @@ def test_activation_failure_restores_last_release(tmp_path, monkeypatch, stage, 
 def test_checksum_mismatch_never_installs(tmp_path, monkeypatch):
     installer = Mock()
     monkeypatch.setattr(release, "run", installer)
-    for file in ["lattice_py-0.1-py3-none-any.whl", "SHA256SUMS", "requirements.txt"]:
+    for file in ["lattice_py-0.1-py3-none-any.whl", "SHA256SUMS", "requirements.txt", "requirements-mcp.txt"]:
         (tmp_path / file).write_text("wrong")
     with pytest.raises(ValueError, match="checksum"):
         release.install(tmp_path, tmp_path)
@@ -121,7 +121,7 @@ async def test_bad_readback_still_cleans_up_temporary_object():
 def test_release_rejects_self_consistent_bundle_with_wrong_external_digest(tmp_path, monkeypatch):
     installer = Mock()
     monkeypatch.setattr(release, "run", installer)
-    files = ["lattice_py-0.1-py3-none-any.whl", "requirements.txt"]
+    files = ["lattice_py-0.1-py3-none-any.whl", "requirements.txt", "requirements-mcp.txt"]
     for file in files:
         (tmp_path / file).write_bytes(b"example")
     manifest = "".join(f"{sha256(b'example').hexdigest()}  {name}\n" for name in files)
@@ -151,6 +151,57 @@ def test_rollback_refuses_stage_mismatch_before_switch(tmp_path, monkeypatch, st
     assert current.resolve() == new
 
 
+def test_bundle_without_the_mcp_requirements_never_installs(tmp_path, monkeypatch):
+    installer = Mock()
+    monkeypatch.setattr(release, "run", installer)
+    files = ["lattice_py-0.1-py3-none-any.whl", "requirements.txt"]
+    for file in files:
+        (tmp_path / file).write_bytes(b"example")
+    (tmp_path / "SHA256SUMS").write_text(
+        "".join(f"{sha256(b'example').hexdigest()}  {name}\n" for name in files)
+    )
+    with pytest.raises(ValueError, match="checksum"):
+        release.install(tmp_path, tmp_path)
+    installer.assert_not_called()
+
+
+@pytest.mark.parametrize("healthy", [True, False])
+def test_mcp_activation_checks_stage_and_restores_last_release(tmp_path, monkeypatch, healthy):
+    monkeypatch.setattr(release, "CONFIG", tmp_path)
+    (tmp_path / "mcp.env").write_text("LATTICE_STAGE=staging\nMCP_PORT=8123\n")
+    assert release.mcp_health_url() == "http://127.0.0.1:8123/health"
+    old = candidate(tmp_path, "old")
+    new = candidate(tmp_path, "new")
+    current = tmp_path / "current"
+    current.symlink_to(old)
+    started = []
+
+    def start(installed):
+        assert installed == current.resolve()
+        started.append(installed)
+        if not healthy and installed == new:
+            raise RuntimeError("MCP worker failed its health check")
+
+    monkeypatch.setattr(release, "restart_mcp", start)
+    with pytest.raises(ValueError, match="Host stage"):
+        release.activate_mcp(tmp_path, new, "production")
+    assert started == [] and current.resolve() == old
+    if healthy:
+        release.activate_mcp(tmp_path, new, "staging")
+        assert started == [new]
+        assert current.resolve() == new and (tmp_path / "previous").resolve() == old
+    else:
+        with pytest.raises(RuntimeError, match="health"):
+            release.activate_mcp(tmp_path, new, "staging")
+        assert started == [new, old] and current.resolve() == old
+
+
+def test_mcp_service_runs_the_managed_release():
+    unit = (Path(__file__).resolve().parents[1] / "deploy" / "lattice-mcp.service").read_text()
+    assert "ExecStart=/srv/lattice-mcp/current/bin/python -I -m mcp_server\n" in unit
+    assert "EnvironmentFile=/etc/lattice/mcp.env\n" in unit and "User=lattice-mcp\n" in unit
+
+
 def test_running_service_must_be_active_after_check(tmp_path, monkeypatch):
     run = Mock()
     verify = Mock()
@@ -168,9 +219,10 @@ async def test_ready_exposes_boot_identity_only_to_authorized_checks(monkeypatch
     monkeypatch.setattr(verify_release, "installed_digest", lambda: "a" * 64)
     monkeypatch.setenv("LATTICE_STAGE", "staging")
     app = verify_release.production_app()
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
-    ) as client:
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as client,
+    ):
         for token in ("", "wrong"):
             response = await client.get("/ready", headers=verify_release.bearer(token))
             assert response.status_code == 200

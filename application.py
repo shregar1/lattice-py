@@ -40,7 +40,9 @@ from middlewares import (
 )
 from repositories.blacklist import BlacklistRepository
 from repositories.local_upload import LocalDocuments
+from repositories.middleware_log import MiddlewareLogRepository
 from repositories.upload import UploadRepository
+from services.transaction_log import TransactionLogWriter
 from services.upload import Records, Storage
 from utilities.cache.redis import RedisUtility
 from utilities.database.mongo import MongoDatabaseUtility
@@ -98,6 +100,9 @@ def create_app(
     if mongo is not None:
         blacklist_repository = BlacklistRepository(mongo_database=mongo)
 
+    logs = MiddlewareLogRepository(db, settings.local_directory)
+    transactions = TransactionLogWriter(logs)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         async with AsyncExitStack() as stack:
@@ -113,6 +118,8 @@ def create_app(
             if blacklist_repository is not None:
                 stack.push_async_callback(blacklist.stop)
                 await blacklist.start(blacklist_repository)
+            await logs.initialize()
+            await stack.enter_async_context(transactions.running())
             yield
 
     app = FastAPI(
@@ -128,6 +135,7 @@ def create_app(
     app.state.last_readiness_check = 0
     app.state.scanner = DocumentScanner(settings.scanner_socket) if settings.scanner_socket else None
     app.state.database = db
+    app.state.logs = logs
     app.state.jwt = jwt
     app.state.cache = cache
     app.dependency_overrides[UtilityDependency(Utility.REDIS)] = lambda: cache
@@ -160,7 +168,7 @@ def create_app(
     if not production:
         public.extend(("/openapi.json", "/docs", "/redoc", "/docs/oauth2-redirect"))
     # Last added runs first. Compression needs the original ASGI response frames.
-    app.add_middleware(StaffAccessLogMiddleware, apis=apis)
+    app.add_middleware(StaffAccessLogMiddleware, apis=apis, repository=logs)
     app.add_middleware(CompressionMiddleware)
     app.add_middleware(UploadConcurrencyMiddleware, max_concurrent=settings.max_concurrent_uploads)
     app.add_middleware(WhitelistMiddleware)
@@ -180,6 +188,6 @@ def create_app(
     app.add_middleware(ExceptionMiddleware)
     app.add_middleware(MonitoringMiddleware, token=settings.metrics_token)
     app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(TransactionLogMiddleware)
+    app.add_middleware(TransactionLogMiddleware, writer=transactions)
     app.add_middleware(RequestContextMiddleware)
     return app

@@ -15,7 +15,7 @@ from typing import Any, BinaryIO
 from dotenv import load_dotenv
 from sqlalchemy import make_url, text
 
-from migrations import migrate
+from migrations import checksums, migrate
 from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.database.target import postgres_target, postgres_url
 from utilities.storage.binding import bind_storage, require_binding, storage_identity
@@ -23,7 +23,19 @@ from utilities.storage.s3 import S3StorageUtility
 
 BLOCK = 1024 * 1024
 SCHEMA_ONLY = ("upload_attempt", "lattice_storage")
-TABLES = ("document", "document_id_seq", "lattice_migrations", *SCHEMA_ONLY)
+TABLES = (
+    "document",
+    "document_id_seq",
+    "lattice_migrations",
+    "transaction_log",
+    "staff_access_log",
+    *SCHEMA_ONLY,
+)
+HISTORY = "SELECT version, checksum FROM public.lattice_migrations ORDER BY version"
+MISSING = text("""
+    SELECT name FROM unnest(CAST(:names AS text[])) AS name
+    WHERE to_regclass('public.' || quote_ident(name)) IS NULL
+""")
 OBJECTS = text("""
     SELECT storage_key AS key, size_bytes AS size, content_type, sha256 AS committed_sha256
     FROM public.document ORDER BY storage_key COLLATE "C"
@@ -97,6 +109,13 @@ async def create(root: Path, url: str, bucket: str, client: Any, *, endpoint_url
         async with database.transaction() as connection:
             await connection.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             await require_binding(database, bucket, endpoint_url)
+            # TABLES describes this release's schema. A database migrated by a newer
+            # release has tables this dump would leave out while still recording them.
+            history = [tuple(row) for row in await connection.exec_driver_sql(HISTORY)]
+            if history != list(checksums().items()):
+                raise ValueError(
+                    "Database migrations differ from this release. Use the backup tool that migrated it"
+                )
             snapshot, created = (
                 await connection.exec_driver_sql("SELECT pg_export_snapshot(), transaction_timestamp()")
             ).one()
@@ -120,6 +139,7 @@ async def create(root: Path, url: str, bucket: str, client: Any, *, endpoint_url
                 "database": postgres_target(url).database,
                 "bucket": bucket,
                 "created_at": created.isoformat(),
+                "migrations": [version for version, _ in history],
                 "size": size,
                 "sha256": checksum,
             }
@@ -244,6 +264,11 @@ async def restore(root: Path, url: str, bucket: str, client: Any, *, endpoint_ur
     storage_identity(bucket, endpoint_url)
     if name in {header["database"], "postgres", "template0", "template1"} or bucket == header["bucket"]:
         raise ValueError("Recovery requires a new database name and a new bucket name")
+    recorded = header.get("migrations")
+    if recorded is not None and recorded != list(checksums())[: len(recorded)]:
+        raise ValueError(
+            "Backup migrations differ from this release. Restore with the release that created it"
+        )
     database = PostgresDatabaseUtility(url)
     try:
         occupied = await database.fetch_one(
@@ -266,6 +291,10 @@ async def restore(root: Path, url: str, bucket: str, client: Any, *, endpoint_ur
             await asyncio.to_thread(_recover_object, client, bucket, root, item)
         await _restore_database(root / "database.dump", url)
         await migrate(database)
+        # The archive carries its own migration history, so migrate() cannot
+        # recreate a table that history records but the dump left out.
+        if await database.fetch(MISSING.bindparams(names=list(TABLES))):
+            raise ValueError("Backup omits tables recorded in its migration history")
         async with database.transaction() as connection:
             if (
                 await connection.exec_driver_sql("""

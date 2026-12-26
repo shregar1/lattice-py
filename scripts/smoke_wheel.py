@@ -14,9 +14,12 @@ def main() -> None:
         path = module.__name__.replace(".", "/") + ".py"
         if Path(module.__file__).resolve() != Path(wheel.locate_file(path)).resolve():
             raise RuntimeError(f"{path} did not come from the installed package")
-    if not {"0001_document.sql", "0002_upload_attempt.sql", "0003_storage_integrity.sql"}.issubset(
-        migrations._scripts()
-    ):
+    if not {
+        "0001_document.sql",
+        "0002_upload_attempt.sql",
+        "0003_storage_integrity.sql",
+        "0004_middleware_logs.sql",
+    }.issubset(migrations._scripts()):
         raise RuntimeError("A required migration is missing from the wheel")
     html = sign_in.SignInPage.template.render(title="Lattice", request="", error="wheel check")
     if "wheel check" not in html:

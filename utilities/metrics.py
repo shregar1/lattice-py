@@ -20,6 +20,8 @@ _COUNTERS = Counter(
             "scanner_failures",
             "readiness_failures",
             "storage_probe_failures",
+            "transaction_log_drops",
+            "staff_access_log_failures",
             "http_2xx",
             "http_3xx",
             "http_4xx",
@@ -33,9 +35,9 @@ _observations = Counter()
 _duration = 0.0
 
 
-def increment(name: str) -> None:
+def increment(name: str, amount: int = 1) -> None:
     with _LOCK:
-        _COUNTERS[name] += 1
+        _COUNTERS[name] += amount
 
 
 def observe(status: int, elapsed: float) -> None:

@@ -1,4 +1,3 @@
-import json
 from collections.abc import Sequence
 from uuid import UUID
 
@@ -6,13 +5,15 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from constants.lookup.user_type import UserType
 from dtos.middleware.api import APIDTO
-from startup import logger
+from repositories.middleware_log import MiddlewareLogRepository
+from utilities.metrics import increment
 
 
 class StaffAccessLogMiddleware:
     """Record private reads before any part of the response reaches the caller."""
 
-    def __init__(self, app: ASGIApp, apis: Sequence[APIDTO]) -> None:
+    def __init__(self, app: ASGIApp, apis: Sequence[APIDTO], repository: MiddlewareLogRepository) -> None:
+        self.repository = repository
         self.app = app
         self.private = {api.operation_id: api.private_data for api in apis if api.private_data}
 
@@ -35,7 +36,11 @@ class StaffAccessLogMiddleware:
                         "tenant_urn": state.get("tenant_urn"),
                         "ip_address": state["ip_address"],
                     }
-                    logger.bind(staff_access=True).info("staff_access {}", json.dumps(event))
+                    try:
+                        await self.repository.record_staff_access(event)
+                    except Exception:
+                        increment("staff_access_log_failures")
+                        raise
             await send(message)
 
         await self.app(scope, receive, audit)

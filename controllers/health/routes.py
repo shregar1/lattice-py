@@ -22,6 +22,8 @@ async def ready(request: Request) -> JSONResponse:
     try:
         async with asyncio.timeout(3):
             available = state.blacklist.ready and await state.storage.ready()
+            if available:
+                available = await state.logs.ready()
             if available and state.scanner is not None:
                 available = await state.scanner.ready()
             if available and state.records is not state.storage:

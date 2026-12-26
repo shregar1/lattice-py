@@ -105,6 +105,20 @@ groups:
           summary: Rate limits using worker memory on {{ $labels.instance }}
           description: Check Redis connectivity and script permissions. Each worker enforces its own quota until recovery.
 
+      - alert: LatticeStaffAuditWriteFailed
+        expr: increase(lattice_staff_access_log_failures_total{job="lattice-api"}[10m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: Staff access audit writes failing on {{ $labels.instance }}
+          description: Private reads are refused until audit rows commit. Check PostgreSQL and INSERT on public.staff_access_log.
+
+      - alert: LatticeTransactionLogDropped
+        expr: increase(lattice_transaction_log_drops_total{job="lattice-api"}[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: HTTP transaction summaries lost on {{ $labels.instance }}
+          description: Check PostgreSQL availability, pool saturation and INSERT on public.transaction_log. Use stderr logs for the gap.
+
   - name: lattice-jobs
     interval: 1m
     rules:
