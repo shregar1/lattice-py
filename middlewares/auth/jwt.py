@@ -6,10 +6,13 @@ import jwt
 from starlette.requests import HTTPConnection
 from starlette.types import Message, Receive, Scope, Send
 
+from constants.api.agent_action import AgentAction
 from constants.exception import ExceptionKey
 from constants.http import HTTPMethod, HTTPStatus
 from constants.middleware.websocket import WebSocketLimit
+from dtos.middleware.api import APIDTO
 from middlewares.abstraction import IMiddleware
+from utilities.request.client import route_path
 from utilities.request.context import set_request_context
 from utilities.request.response import error_response
 from utilities.security.jwt import JWTUtility
@@ -23,11 +26,14 @@ class JWTAuthenticationMiddleware(IMiddleware):
         jwt_utility: JWTUtility | None = None,
         public_paths: Sequence[str] = (),
         *args: Any,
+        apis: Sequence[APIDTO] = (),
         **kwargs: Any,
     ) -> None:
         super().__init__(app, *args, **kwargs)
         self.jwt_utility = jwt_utility or JWTUtility()
         self.public_paths = tuple(public_paths)
+        self._login_apis = tuple(api for api in apis if api.agent_access.action == AgentAction.LOGIN)
+        self._protected_apis = tuple(api for api in apis if api.agent_access.action != AgentAction.LOGIN)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "websocket":
@@ -56,7 +62,14 @@ class JWTAuthenticationMiddleware(IMiddleware):
         return refusal if refusal is not None else await call_next(request)
 
     def _is_public(self, connection: HTTPConnection) -> bool:
-        return any(fnmatch.fnmatch(connection.url.path, pattern) for pattern in self.public_paths)
+        path = route_path(connection.scope)
+        if any(fnmatch.fnmatchcase(path, pattern) for pattern in self.public_paths):
+            return True
+        method = connection.scope.get("method", HTTPMethod.WEBSOCKET)
+        # A broad login pattern must not make an overlapping protected route public.
+        return any(api.matches(method, path) for api in self._login_apis) and not any(
+            api.matches(method, path) for api in self._protected_apis
+        )
 
     @staticmethod
     def _protocol_token(connection: HTTPConnection) -> str:
@@ -88,7 +101,3 @@ class JWTAuthenticationMiddleware(IMiddleware):
             message,
             headers={"www-authenticate": "Bearer"},
         )
-
-    @property
-    def entity(self) -> str:
-        return type(self).__name__

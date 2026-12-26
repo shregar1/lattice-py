@@ -2,11 +2,10 @@ import inspect
 from abc import ABC, abstractmethod
 from collections.abc import Collection, Mapping, MutableMapping
 from contextvars import ContextVar
-from functools import lru_cache
+from functools import cache
 from typing import Any, NamedTuple
 
 from fastapi import params
-from starlette.requests import HTTPConnection
 
 from startup import logger
 
@@ -16,14 +15,8 @@ class DependencyLayer(ABC):
         self.logger = logger
         self.key = key
 
-    # FastAPI calls this for Depends(ServiceDependency(key=...)). Within one request each
-    # dependency is built once and shared.
-    async def __call__(self, connection: HTTPConnection) -> Any:
-        return resolve_dependency(
-            self,
-            cache=connection.scope.setdefault("dependencies", {}),
-            overrides=getattr(connection.app, "dependency_overrides", None),
-        )
+    async def __call__(self, **resolved: Any) -> Any:
+        return self.resolve(**resolved)
 
     @abstractmethod
     def __eq__(self, other: object) -> bool:
@@ -48,8 +41,9 @@ class Scope(NamedTuple):
     overrides: Mapping[Any, Any] | None = None
 
 
-# The request being resolved, so a factory called along the way shares what is already built.
-_scope: ContextVar[Scope] = ContextVar("dependency_scope", default=Scope())
+# Synchronous scripts can share an explicit factory scope. HTTP requests use FastAPI’s graph.
+_EMPTY = Scope()
+_scope: ContextVar[Scope] = ContextVar("dependency_scope", default=_EMPTY)
 
 
 def resolve_dependency(
@@ -69,7 +63,7 @@ def resolve_dependency(
 
 def resolve_constructor_dependencies(target: type, given: Collection[str] = ()) -> dict[str, Any]:
     return {
-        name: resolve_dependency(dependency)
+        name: resolve_dependency(dependency.dependency)
         for name, dependency in _constructor(target).items()
         if name not in given
     }
@@ -82,13 +76,17 @@ def _resolve(dependency: Any) -> Any:
     target = (overrides or {}).get(dependency, dependency)
     resolver = getattr(target, "resolve", None)
     value = resolver() if resolver is not None else target()
+    if inspect.isawaitable(value) or inspect.isasyncgen(value):
+        if inspect.iscoroutine(value):
+            value.close()
+        raise TypeError("An async dependency requires a FastAPI request or an explicit constructor argument")
     if cache is not None:
         cache[dependency] = value
     return value
 
 
 # A class that hands its keyword arguments on also needs what its base classes ask for.
-@lru_cache(maxsize=None)
+@cache
 def _constructor(target: type) -> dict[str, Any]:
     dependencies: dict[str, Any] = {}
     named: set[str] = set()
@@ -99,8 +97,15 @@ def _constructor(target: type) -> dict[str, Any]:
         parameters = inspect.signature(initializer).parameters
         for name, parameter in parameters.items():
             if isinstance(parameter.default, params.Depends) and name not in named:
-                dependencies[name] = parameter.default.dependency
+                dependencies[name] = parameter.default
         named.update(parameters)
         if not any(item.kind is item.VAR_KEYWORD for item in parameters.values()):
             break
     return dependencies
+
+
+def constructor_signature(target: type) -> inspect.Signature:
+    return inspect.Signature(
+        inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=marker)
+        for name, marker in _constructor(target).items()
+    )

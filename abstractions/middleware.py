@@ -17,8 +17,3 @@ class MiddlewareLayer(BaseHTTPMiddleware, ILayer, ABC):
     @abstractmethod
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         pass
-
-    @property
-    @abstractmethod
-    def entity(self) -> str:
-        pass

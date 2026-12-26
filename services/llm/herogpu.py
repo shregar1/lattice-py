@@ -9,16 +9,14 @@ from dependencies.utility import UtilityDependency
 from services.llm.abstraction import ILLMClientService
 from utilities.llm.herogpu import HeroGPULLMUtility
 
+_LLM_DEPENDENCY = Depends(UtilityDependency(key=Utility.HEROGPU_LLM))
+
 
 # Small models that each do one task, such as "zlm-v1-iab-classify-edge". Pass json_output for data.
 class HeroGPUClientService(ILLMClientService):
     def __init__(
         self,
-        llm_utility: HeroGPULLMUtility = Depends(
-            UtilityDependency(
-                key=Utility.HEROGPU_LLM,
-            )
-        ),
+        llm_utility: HeroGPULLMUtility = _LLM_DEPENDENCY,
         *args: Any,
         **kwargs: Any,
     ) -> None:

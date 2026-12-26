@@ -9,16 +9,14 @@ from dependencies.utility import UtilityDependency
 from services.llm.abstraction import ILLMClientService
 from utilities.llm.vercel import VercelGatewayLLMUtility
 
+_LLM_DEPENDENCY = Depends(UtilityDependency(key=Utility.VERCEL_GATEWAY_LLM))
+
 
 # The AI Gateway of Vercel: one key for the models of many providers.
 class VercelClientService(ILLMClientService):
     def __init__(
         self,
-        llm_utility: VercelGatewayLLMUtility = Depends(
-            UtilityDependency(
-                key=Utility.VERCEL_GATEWAY_LLM,
-            )
-        ),
+        llm_utility: VercelGatewayLLMUtility = _LLM_DEPENDENCY,
         *args: Any,
         **kwargs: Any,
     ) -> None:

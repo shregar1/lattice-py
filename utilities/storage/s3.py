@@ -1,12 +1,20 @@
+import asyncio
+import hashlib
 import mimetypes
+from contextlib import closing
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
-from botocore.exceptions import ClientError
-
+from exceptions.http import BadGatewayException
 from utilities.blocking_io import run_blocking
 from utilities.env import first_env
+from utilities.metrics import increment
 from utilities.storage.abstraction import IStorageUtility
+
+
+class StorageListingError(BadGatewayException):
+    key = "STORAGE_LIST_FAILED"
 
 
 class S3StorageUtility(IStorageUtility):
@@ -31,40 +39,93 @@ class S3StorageUtility(IStorageUtility):
             "STORAGE_SECRET_ACCESS_KEY", "R2_SECRET_ACCESS_KEY"
         )
         self.bucket = bucket or first_env("STORAGE_BUCKET", "R2_BUCKET")
-        self.region = region or first_env("STORAGE_REGION", "R2_REGION", default="auto")
+        self.region = region or first_env(
+            "STORAGE_REGION",
+            "R2_REGION",
+            "AWS_REGION",
+            "AWS_DEFAULT_REGION",
+            default="auto" if self.endpoint_url else None,
+        )
         self.public_base_url = public_base_url or first_env("STORAGE_PUBLIC_BASE_URL", "R2_PUBLIC_BASE_URL")
         self.default_expires_in = int(
             default_expires_in or first_env("STORAGE_DEFAULT_EXPIRES_IN", default="3600")
         )
         self._client: Any = None
+        self._client_lock = Lock()
+        self._probe: asyncio.Task[bool] | None = None
 
     def is_configured(self) -> bool:
-        return bool(self.endpoint_url and self.access_key_id and self.secret_access_key and self.bucket)
+        # With no explicit keys, boto3 can use the AWS credential chain, including an IAM role.
+        return bool(self.bucket and self.bucket.strip()) and bool(self.access_key_id) == bool(
+            self.secret_access_key
+        )
 
     def _require_configured(self) -> None:
         if not self.is_configured():
-            raise RuntimeError(
-                "Storage is not configured: set STORAGE_ENDPOINT_URL, "
-                "STORAGE_ACCESS_KEY_ID, STORAGE_SECRET_ACCESS_KEY and STORAGE_BUCKET"
-            )
+            raise RuntimeError("Set STORAGE_BUCKET and either both storage keys or neither")
 
     def _get_client(self) -> Any:
-        if self._client is None:
+        with self._client_lock:
+            if self._client is not None:
+                return self._client
             self._require_configured()
             try:
                 import boto3
+                from botocore.config import Config
             except ImportError as exc:
                 raise RuntimeError(
                     "boto3 is required for S3StorageUtility; add it with `pip install boto3`"
                 ) from exc
-            self._client = boto3.client(
-                "s3",
-                endpoint_url=self.endpoint_url,
-                aws_access_key_id=self.access_key_id,
-                aws_secret_access_key=self.secret_access_key,
-                region_name=self.region or "auto",
-            )
-        return self._client
+            options: dict[str, Any] = {
+                "config": Config(
+                    connect_timeout=1,
+                    read_timeout=10,
+                    retries={"mode": "standard", "total_max_attempts": 2},
+                    # Keep the validated storage identity independent of SDK endpoint overrides.
+                    ignore_configured_endpoint_urls=True,
+                )
+            }
+            if self.endpoint_url:
+                options["endpoint_url"] = self.endpoint_url
+            if self.region:
+                options["region_name"] = self.region
+            if self.access_key_id:
+                options.update(
+                    aws_access_key_id=self.access_key_id, aws_secret_access_key=self.secret_access_key
+                )
+            self._client = boto3.client("s3", **options)
+            return self._client
+
+    async def ready(self) -> bool:
+        if not self.is_configured():
+            return False
+        # Probe callers have short deadlines. Keep one underlying SDK call even
+        # after a waiter times out, otherwise orphaned worker threads accumulate.
+        if self._probe is None or self._probe.done():
+            self._probe = asyncio.create_task(self._head_bucket())
+        return await asyncio.shield(self._probe)
+
+    async def _head_bucket(self) -> bool:
+        try:
+            await run_blocking(lambda: self._get_client().head_bucket(Bucket=self.bucket))
+        except Exception as exc:  # noqa: BLE001 - an unexpected probe error is also unavailable
+            increment("storage_probe_failures")
+            self.logger.warning(f"Storage readiness check failed: {type(exc).__name__}")
+            return False
+        return True
+
+    async def close(self) -> None:
+        if self._probe is not None:
+            await asyncio.shield(self._probe)
+            self._probe = None
+
+        def _close() -> None:
+            with self._client_lock:
+                client, self._client = self._client, None
+            if client is not None:
+                client.close()
+
+        await run_blocking(_close)
 
     def _resolve_bucket(self, bucket: str | None) -> str:
         resolved = bucket or self.bucket
@@ -74,7 +135,7 @@ class S3StorageUtility(IStorageUtility):
 
     @staticmethod
     def _normalize_key(key: str) -> str:
-        if not key or not key.strip():
+        if not key or not key.lstrip("/").strip():
             raise ValueError("Object key must be a non-empty string")
         return key.lstrip("/")
 
@@ -115,7 +176,7 @@ class S3StorageUtility(IStorageUtility):
                 "public_url": self.public_url(norm_key, bucket=resolved_bucket),
             }
         except Exception as exc:
-            self.logger.error("Storage upload failed", key=norm_key, error=str(exc))
+            self.logger.error("Storage upload failed", key=norm_key, error=type(exc).__name__)
             raise
 
     async def upload_file(
@@ -150,7 +211,9 @@ class S3StorageUtility(IStorageUtility):
                 "public_url": self.public_url(norm_key, bucket=resolved_bucket),
             }
         except Exception as exc:
-            self.logger.error("Storage file upload failed", key=norm_key, file_path=file_path, error=str(exc))
+            self.logger.error(
+                "Storage file upload failed", key=norm_key, file_path=file_path, error=type(exc).__name__
+            )
             raise
 
     async def upload_fileobj(
@@ -185,7 +248,7 @@ class S3StorageUtility(IStorageUtility):
                 "public_url": self.public_url(norm_key, bucket=resolved_bucket),
             }
         except Exception as exc:
-            self.logger.error("Storage fileobj upload failed", key=norm_key, error=str(exc))
+            self.logger.error("Storage fileobj upload failed", key=norm_key, error=type(exc).__name__)
             raise
 
     async def download_bytes(
@@ -207,8 +270,23 @@ class S3StorageUtility(IStorageUtility):
         try:
             return await run_blocking(_get)
         except Exception as exc:
-            self.logger.error("Storage download failed", key=norm_key, error=str(exc))
+            self.logger.error("Storage download failed", key=norm_key, error=type(exc).__name__)
             raise
+
+    async def object_sha256(self, key: str) -> str:
+        """Stream the stored bytes without buffering another entire document in memory."""
+        bucket = self._resolve_bucket(None)
+        key = self._normalize_key(key)
+
+        def checksum() -> str:
+            response = self._get_client().get_object(Bucket=bucket, Key=key)
+            with closing(response["Body"]) as body:
+                digest = hashlib.sha256()
+                while chunk := body.read(1024 * 1024):
+                    digest.update(chunk)
+                return digest.hexdigest()
+
+        return await run_blocking(checksum)
 
     async def download_file(
         self,
@@ -228,7 +306,7 @@ class S3StorageUtility(IStorageUtility):
             return file_path
         except Exception as exc:
             self.logger.error(
-                "Storage file download failed", key=norm_key, file_path=file_path, error=str(exc)
+                "Storage file download failed", key=norm_key, file_path=file_path, error=type(exc).__name__
             )
             raise
 
@@ -247,7 +325,7 @@ class S3StorageUtility(IStorageUtility):
             await run_blocking(_delete)
             return True
         except Exception as exc:
-            self.logger.error("Storage delete failed", key=norm_key, error=str(exc))
+            self.logger.error("Storage delete failed", key=norm_key, error=type(exc).__name__)
             raise
 
     async def object_exists(
@@ -259,8 +337,11 @@ class S3StorageUtility(IStorageUtility):
         resolved_bucket = self._resolve_bucket(bucket)
 
         def _head() -> bool:
+            client = self._get_client()
+            from botocore.exceptions import ClientError
+
             try:
-                self._get_client().head_object(Bucket=resolved_bucket, Key=norm_key)
+                client.head_object(Bucket=resolved_bucket, Key=norm_key)
                 return True
             except ClientError as exc:
                 status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
@@ -273,38 +354,61 @@ class S3StorageUtility(IStorageUtility):
     async def list_objects(
         self,
         prefix: str = "",
-        max_keys: int = 1000,
+        max_keys: int | None = None,
         bucket: str | None = None,
     ) -> list[dict[str, Any]]:
+        """List all pages, or at most max_keys objects across the whole listing."""
         resolved_bucket = self._resolve_bucket(bucket)
+        if max_keys is not None and max_keys < 0:
+            raise ValueError("max_keys cannot be negative")
 
         def _list() -> list[dict[str, Any]]:
-            response = self._get_client().list_objects_v2(
-                Bucket=resolved_bucket, Prefix=prefix, MaxKeys=max_keys
-            )
-            return [
-                {
-                    "key": item["Key"],
-                    "size": item.get("Size", 0),
-                    "last_modified": item.get("LastModified"),
-                    "etag": (item.get("ETag") or "").strip('"'),
-                }
-                for item in response.get("Contents", [])
-            ]
+            items: list[dict[str, Any]] = []
+            seen: set[str] = set()
+            params: dict[str, Any] = {"Bucket": resolved_bucket, "Prefix": prefix}
+            while max_keys is None or len(items) < max_keys:
+                params["MaxKeys"] = 1000 if max_keys is None else min(1000, max_keys - len(items))
+                page = self._get_client().list_objects_v2(**params)
+                if (
+                    not isinstance(page, dict)
+                    or "Error" in page
+                    or not isinstance(page.get("Contents", []), list)
+                ):
+                    raise StorageListingError("Invalid S3 object listing")
+                for item in page.get("Contents", []):
+                    items.append(
+                        {
+                            "key": item["Key"],
+                            "size": item.get("Size", 0),
+                            "last_modified": item.get("LastModified"),
+                            "etag": (item.get("ETag") or "").strip('"'),
+                        }
+                    )
+                    if len(items) == max_keys:
+                        return items
+                if not page.get("IsTruncated"):
+                    break
+                token = page.get("NextContinuationToken")
+                if not isinstance(token, str) or not token or token in seen:
+                    raise StorageListingError("Invalid S3 continuation token")
+                seen.add(token)
+                params["ContinuationToken"] = token
+            return items
 
         try:
             return await run_blocking(_list)
-        except Exception as exc:
-            self.logger.error("Storage list failed", prefix=prefix, error=str(exc))
+        except StorageListingError:
             raise
+        except Exception as exc:
+            raise StorageListingError("Storage listing failed") from exc
 
-    def public_url(self, key: str, bucket: str | None = None) -> str:
+    def public_url(self, key: str, bucket: str | None = None) -> str | None:
         norm_key = self._normalize_key(key)
         if self.public_base_url:
             return f"{self.public_base_url.rstrip('/')}/{norm_key}"
         resolved_bucket = self._resolve_bucket(bucket)
         if not self.endpoint_url:
-            raise RuntimeError("Cannot build public URL: endpoint is not configured")
+            return None
         return f"{self.endpoint_url.rstrip('/')}/{resolved_bucket}/{norm_key}"
 
     async def generate_presigned_download_url(

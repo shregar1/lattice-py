@@ -13,8 +13,8 @@ class CaseDTO(ISimulationDTO):
     path_params: dict[str, Any] = Field(default_factory=dict)
     query: dict[str, Any] = Field(default_factory=dict)
     headers: dict[str, str] = Field(default_factory=dict)
-    # Sent as JSON.
     body: Any = None
+    files: dict[str, tuple[str, bytes, str]] = Field(default_factory=dict)
     # Left out, it is the status in the API's definition.
     status: int | None = None
     # A path in the response and its value: {"data.status": "DRAFT"}

@@ -1,11 +1,9 @@
 import re
 from collections.abc import Sequence
 from fnmatch import fnmatchcase
-from inspect import getmembers
 from typing import Any, Final
 
-from constants.api.definition import APIDefinition
-from dtos.middleware import APIDTO
+from constants.api.definition import APIS
 from dtos.simulation import CaseDTO, CaseResultDTO
 from scripts.simulation.journeys.abstraction import IJourney
 from utilities.simulation.client import SimulationClient
@@ -14,12 +12,13 @@ from utilities.simulation.client import SimulationClient
 class SimulationRunner:
     PLACEHOLDER: Final[re.Pattern[str]] = re.compile(r"\{(\w+)\}")
 
-    def __init__(self, client: SimulationClient) -> None:
+    def __init__(self, client: SimulationClient, variables: dict[str, Any] | None = None) -> None:
         self.client = client
+        self.variables = variables or {}
 
     # The steps of a journey run in order. After a failure the rest has nothing to build on.
     def run(self, journey: IJourney) -> list[CaseResultDTO]:
-        saved: dict[str, Any] = {}
+        saved = self.variables.copy()
         results: list[CaseResultDTO] = []
         for case in journey.cases():
             result = self._run_case(journey, case, saved)
@@ -30,7 +29,7 @@ class SimulationRunner:
 
     @staticmethod
     def missing(journeys: Sequence[IJourney]) -> set[str]:
-        definitions = {api.operation_id for _, api in getmembers(APIDefinition) if isinstance(api, APIDTO)}
+        definitions = {api.operation_id for api in APIS}
         return definitions - {case.api.operation_id for item in journeys for case in item.cases()}
 
     def _run_case(self, journey: IJourney, case: CaseDTO, saved: dict[str, Any]) -> CaseResultDTO:
@@ -42,6 +41,7 @@ class SimulationRunner:
                 query=self._fill(case.query, saved),
                 headers=self._fill(case.headers, saved),
                 body=self._fill(case.body, saved),
+                files=case.files,
             )
             status = response.status_code
             problems = self._check(case, status, response, saved)

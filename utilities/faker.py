@@ -20,7 +20,6 @@ from typing import (
 )
 from uuid import UUID
 
-from faker import Faker
 from fastapi import UploadFile
 from pydantic import AliasChoices, AnyUrl, BaseModel, EmailStr, HttpUrl, RootModel, ValidationError
 from pydantic.fields import FieldInfo
@@ -66,6 +65,10 @@ class FakerUtility(IUtility):
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
+        try:
+            from faker import Faker
+        except ImportError as exc:
+            raise RuntimeError("Install the faker extra to generate sample data") from exc
         self.fake = Faker(locale)
         # Some locales have no words of their own, so words always come from this one.
         self.lorem = Faker("en_US")

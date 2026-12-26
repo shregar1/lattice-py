@@ -1,16 +1,16 @@
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
 from utilities.pydantic.abstraction import IField
 
 
 class IdentifierField(IField):
-    RULES = {"description": "Identifier"}
+    RULES: ClassVar[dict[str, Any]] = {"description": "Identifier"}
 
 
 # Works beside both str and UUID.
 class URNField(IdentifierField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "Public identifier of the record",
         "examples": ["9491cac5-a6ba-595a-88fc-63233677e648"],
         "json_schema_extra": {"format": "uuid"},
@@ -26,7 +26,7 @@ class URNField(IdentifierField):
 
 
 class ULIDField(IdentifierField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "Identifier that sorts by time",
         "examples": ["01ARZ3NDEKTSV4RRFFQ69G5FAV"],
         # Crockford Base32, which has no I, L, O or U.

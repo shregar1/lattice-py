@@ -37,7 +37,7 @@ class TimerDecorator(IDecorator):
         return decorator
 
     def _log(self, name: str, started_at: float) -> None:
-        self.logger.info("{} took {:.2f} ms", name, (time.perf_counter() - started_at) * 1000)
+        self.logger.info(f"{name} took {(time.perf_counter() - started_at) * 1000:.2f} ms")
 
     @property
     def entity(self) -> str:

@@ -1,0 +1,70 @@
+name: Promote verified API
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        description: Select the rollout or restore a host's previous release
+        required: true
+        options: [staging, promote, rollback-staging, rollback-production]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lattice-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && !startsWith(inputs.action, 'rollback-')
+    uses: ./.github/workflows/checks.yml
+
+  staging:
+    needs: verify
+    environment: staging
+    runs-on: [self-hosted, linux, lattice-staging]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: lattice-wheel
+          path: ${{ runner.temp }}/candidate
+      - run: python3 deploy/release.py staging "$RUNNER_TEMP/candidate" --digest "$RELEASE_DIGEST"
+        env:
+          RELEASE_DIGEST: ${{ needs.verify.outputs.digest }}
+
+  production:
+    if: inputs.action == 'promote'
+    needs: [verify, staging]
+    environment: production
+    runs-on: [self-hosted, linux, lattice-production]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: lattice-wheel
+          path: ${{ runner.temp }}/candidate
+      - run: python3 deploy/release.py production "$RUNNER_TEMP/candidate" --digest "$RELEASE_DIGEST"
+        env:
+          RELEASE_DIGEST: ${{ needs.verify.outputs.digest }}
+
+  rollback:
+    if: github.ref == 'refs/heads/main' && startsWith(inputs.action, 'rollback-')
+    environment: ${{ inputs.action == 'rollback-production' && 'production' || 'staging' }}
+    runs-on: ${{ inputs.action == 'rollback-production' && 'lattice-production' || 'lattice-staging' }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 deploy/release.py rollback --stage "$STAGE"
+        env:
+          STAGE: ${{ inputs.action == 'rollback-production' && 'production' || 'staging' }}

@@ -1,20 +1,24 @@
 import json
-import re
 from collections import Counter
 from typing import Any
 from urllib.parse import quote
 
 from httpx import Response
 from mcp_types import CallToolResult, TextContent, Tool, ToolAnnotations
+from pydantic import ValidationError
 
-from constants.api.agent_action import AgentAction
+from constants.api.definition.metadata import DOCUMENT_METADATA, MetadataRequestDTO
 from constants.api.envelope import APIResponseField
+from constants.api.status import APIStatus
 from constants.http import HTTPMethod, HTTPStatus
 from constants.lookup.user_type import UserType
 from constants.mcp import MCP
+from constants.mcp_definition import MCPDefinition
 from constants.middleware.agent import AgentAccess
 from dtos.mcp.grant import MCPGrantDTO
+from dtos.mcp.tool import MCPDTO
 from dtos.middleware.api import APIDTO
+from dtos.response.document.upload import UploadDocumentResponseDTO
 from mcp_server.backend import Backend, BackendUnavailable
 from utilities.agent_tool import AgentToolUtility
 
@@ -26,9 +30,15 @@ class ToolError(Exception):
 # The tools of one agent, made from the API definitions. A person gets those their user type may use.
 class ToolCatalog:
     USER_TYPES = tuple(value for name, value in vars(UserType).items() if name.isupper())
-    PATH_VALUE = re.compile(r"{(\w+)}")
 
-    def __init__(self, agent: str, agent_tool_utility: AgentToolUtility, backend: Backend) -> None:
+    def __init__(
+        self,
+        agent: str,
+        agent_tool_utility: AgentToolUtility,
+        backend: Backend,
+        *,
+        apis: tuple[APIDTO, ...] = AgentAccess.APIS,
+    ) -> None:
         self.backend = backend
         self.apis: dict[str, dict[str, APIDTO]] = {
             user_type: {
@@ -36,14 +46,14 @@ class ToolCatalog:
                 for api in agent_tool_utility.tools(
                     agent=agent,
                     user_type=user_type,
+                    apis=apis,
                 )
             }
             for user_type in self.USER_TYPES
         }
         self._check_count(agent)
-        self._tools = {
-            api.operation_id: self._tool(api) for apis in self.apis.values() for api in apis.values()
-        }
+        visible = {name: api for apis in self.apis.values() for name, api in apis.items()}
+        self._tools = {name: self._tool(MCPDefinition.from_api(api)) for name, api in visible.items()}
 
     def list(self, user_type: str) -> list[Tool]:
         return [self._tools[name] for name in self.apis.get(user_type, {})]
@@ -53,6 +63,8 @@ class ToolCatalog:
         if api is None:
             return self._error(f"There is no tool named {name}.")
         try:
+            if api is DOCUMENT_METADATA:
+                arguments = MetadataRequestDTO.model_validate(arguments).model_dump(mode="json")
             url, values = self._url(api, arguments)
             is_query = api.method == HTTPMethod.GET
             response = await self.backend.call(
@@ -62,11 +74,21 @@ class ToolCatalog:
                 query=values if is_query else None,
                 body=None if is_query else values,
             )
+        except ValidationError:
+            return self._error("Supply exactly one document UUID as urn.")
         except ToolError as exc:
             return self._error(str(exc))
         except BackendUnavailable:
             return self._error(f"{MCP.TITLE} cannot be reached right now. Try again in a minute.")
-        return self._result(response)
+        if api is DOCUMENT_METADATA and response.status_code == api.status_code:
+            body = Backend.body(response) or {}
+            try:
+                metadata = UploadDocumentResponseDTO.model_validate(body.get("data"))
+            except ValidationError:
+                return self._error("The backend returned invalid document metadata.")
+            if metadata.urn != arguments["urn"]:
+                return self._error("The backend returned a different document.")
+        return self._result(response, api.status_code)
 
     def _check_count(self, agent: str) -> None:
         for user_type, apis in self.apis.items():
@@ -79,49 +101,27 @@ class ToolCatalog:
                 + ", ".join(f"{area} has {count}" for area, count in areas.most_common())
             )
 
-    def _tool(self, api: APIDTO) -> Tool:
-        is_read = api.agent_access.action == AgentAction.READ
+    @staticmethod
+    def _tool(tool: MCPDTO) -> Tool:
         return Tool(
-            name=api.operation_id,
-            title=api.summary,
-            description=api.description.text(api.user_types),
-            input_schema=self._input_schema(api),
+            name=tool.name,
+            title=tool.title,
+            description=tool.description,
+            input_schema=tool.input_schema,
             annotations=ToolAnnotations(
-                title=api.summary,
-                read_only_hint=is_read,
-                destructive_hint=api.agent_access.action == AgentAction.DELETE,
-                idempotent_hint=is_read,
-                open_world_hint=False,
+                title=tool.title,
+                read_only_hint=tool.read_only_hint,
+                destructive_hint=tool.destructive_hint,
+                idempotent_hint=tool.idempotent_hint,
+                open_world_hint=tool.open_world_hint,
             ),
         )
-
-    def _input_schema(self, api: APIDTO) -> dict[str, Any]:
-        schema = api.request_model.model_json_schema()
-        # The model's own text is about the code, not about the tool.
-        schema.pop("title", None)
-        schema.pop("description", None)
-        properties = schema.setdefault("properties", {})
-        required = list(schema.get("required", []))
-        for name in self.PATH_VALUE.findall(api.url):
-            properties.setdefault(name, {"type": "string", "description": self._path_text(name)})
-            if name not in required:
-                required.append(name)
-        if required:
-            schema["required"] = required
-        return schema
-
-    @staticmethod
-    def _path_text(name: str) -> str:
-        subject = name.removesuffix("_urn").replace("_", " ")
-        if name == "urn":
-            return "The URN of the record"
-        return f"The URN of the {subject}" if name.endswith("_urn") else f"The {subject}"
 
     def _url(self, api: APIDTO, arguments: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         values = dict(arguments)
         declared = api.request_model.model_fields
         url = api.url
-        for name in self.PATH_VALUE.findall(api.url):
+        for name in MCPDefinition.PATH_VALUE.findall(api.url):
             value = values.get(name)
             # "." and ".." would point the call at another API.
             if value is None or str(value).strip() in {"", ".", ".."}:
@@ -133,12 +133,23 @@ class ToolCatalog:
             values = {name: value for name, value in values.items() if value is not None}
         return url, values
 
-    def _result(self, response: Response) -> CallToolResult:
-        body = Backend.body(response)
+    def _result(self, response: Response, expected_status: int) -> CallToolResult:
         if response.status_code >= HTTPStatus.BAD_REQUEST:
-            return self._error(self._reason(response, body))
+            return self._error(self._reason(response, Backend.body(response) or {}))
+        if not response.is_success or response.status_code != expected_status:
+            return self._error(f"Unexpected backend status {response.status_code}.")
+        if response.status_code == HTTPStatus.NO_CONTENT and not response.content:
+            return CallToolResult(content=[TextContent(text="null")])
+        body = Backend.body(response)
+        if (
+            response.status_code == HTTPStatus.NO_CONTENT
+            or body is None
+            or body.get(APIResponseField.STATUS) != APIStatus.SUCCESS
+            or APIResponseField.DATA not in body
+        ):
+            return self._error("The backend returned an invalid success response.")
         text = json.dumps(
-            body.get(APIResponseField.DATA, body),
+            body[APIResponseField.DATA],
             ensure_ascii=False,
             separators=(",", ":"),
             default=str,

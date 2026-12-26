@@ -7,7 +7,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from constants.middleware import MiddlewareHeader
 from constants.middleware.websocket import WebSocketLimit
-from utilities.request.client import client_ip
+from utilities.request.client import client_ip, route_path
 from utilities.request.context import clear_request_context, set_request_context
 
 
@@ -31,7 +31,7 @@ class WebSocketContextMiddleware:
             "reference_urn": reference if re.fullmatch(r"[A-Za-z0-9:._-]{1,128}", reference) else urn,
             "ip_address": client_ip(connection),
             "user_agent": connection.headers.get("user-agent"),
-            "api_name": connection.url.path,
+            "api_name": route_path(scope),
         }
         # Start empty so one connection can never inherit another's identity.
         clear_request_context()

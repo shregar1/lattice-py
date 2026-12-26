@@ -71,6 +71,11 @@ class APIDTO(IMiddlewareDTO):
     size: PayloadSizeDTO = DTOField.output(
         default_factory=PayloadSizeDTO, description="Size limits for this API. One left out stays global."
     )
+    private_data: str | None = StringField.output(
+        default=None,
+        min_length=1,
+        description="Kind of private record whose staff reads require an audit event",
+    )
     whitelist: WhitelistConditionDTO | None = DTOField.output(
         default=None, description="Only these callers may use the API. Left out, it is not restricted."
     )

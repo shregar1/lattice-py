@@ -5,7 +5,6 @@ from urllib.parse import urlencode, urlsplit
 
 from mcp.server.auth.provider import (
     AccessToken,
-    AuthorizationCode,
     AuthorizationParams,
     AuthorizeError,
     OAuthAuthorizationServerProvider,
@@ -14,15 +13,13 @@ from mcp.server.auth.provider import (
     TokenError,
 )
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
+from redis.asyncio import Redis
 
 from constants.mcp import MCP
 from dtos.mcp.grant import MCPGrantDTO
 from dtos.mcp.setting import MCPSettingDTO
+from mcp_server.codes import AuthorizationCodes, GrantCode
 from mcp_server.seal import Seal
-
-
-class GrantCode(AuthorizationCode):
-    grant: MCPGrantDTO
 
 
 class GrantToken(AccessToken):
@@ -36,14 +33,13 @@ class SignInProvider(OAuthAuthorizationServerProvider[GrantCode, RefreshToken, G
     REQUEST = "request"
     TOKEN = "token"
 
-    def __init__(self, setting: MCPSettingDTO) -> None:
+    def __init__(self, setting: MCPSettingDTO, *, code_redis: Redis | None = None) -> None:
         self.setting = setting
         self.seal = Seal(
             key=setting.mcp_key,
             agent=setting.agent,
         )
-        # A code is used once, within a minute, so these are the only values held in memory.
-        self._codes: dict[str, GrantCode] = {}
+        self._codes = AuthorizationCodes(self.seal, code_redis)
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         for address in client_info.redirect_uris or []:
@@ -103,16 +99,12 @@ class SignInProvider(OAuthAuthorizationServerProvider[GrantCode, RefreshToken, G
         value = self.seal.open(self.REQUEST, request)
         return None if value is None else (value, AuthorizationParams.model_validate(value["params"]))
 
-    def create_code(self, client_id: str, params: AuthorizationParams, grant: MCPGrantDTO) -> str:
+    async def create_code(self, client_id: str, params: AuthorizationParams, grant: MCPGrantDTO) -> str:
         now = time.time()
-        self._codes = {code: value for code, value in self._codes.items() if value.expires_at > now}
-        if len(self._codes) >= MCP.MAX_CODES:
-            raise AuthorizeError(error="temporarily_unavailable")
-        code = secrets.token_urlsafe(32)
-        self._codes[code] = GrantCode(
-            code=code,
+        item = GrantCode(
+            code=secrets.token_urlsafe(32),
             scopes=[MCP.SCOPE],
-            expires_at=now + MCP.CODE_SECONDS,
+            expires_at=min(now + MCP.CODE_SECONDS, grant.expires_at),
             client_id=client_id,
             code_challenge=params.code_challenge,
             redirect_uri=params.redirect_uri,
@@ -121,20 +113,29 @@ class SignInProvider(OAuthAuthorizationServerProvider[GrantCode, RefreshToken, G
             subject=grant.user_urn,
             grant=grant,
         )
-        return code
+        await self._codes.put(item)
+        return item.code
 
     async def load_authorization_code(
         self, client: OAuthClientInformationFull, authorization_code: str
     ) -> GrantCode | None:
-        code = self._codes.get(authorization_code)
-        return code if code is not None and code.client_id == client.client_id else None
+        code = await self._codes.lookup(authorization_code)
+        if code is None or code.client_id != client.client_id or code.resource != self.setting.resource:
+            return None
+        return code
 
     async def exchange_authorization_code(
         self, client: OAuthClientInformationFull, authorization_code: GrantCode
     ) -> OAuthToken:
-        if self._codes.pop(authorization_code.code, None) is None:
-            raise TokenError(error="invalid_grant", error_description="The code was already used")
-        grant = authorization_code.grant
+        if (
+            authorization_code.client_id != client.client_id
+            or authorization_code.resource != self.setting.resource
+        ):
+            raise TokenError(error="invalid_grant")
+        stored = await self._codes.lookup(authorization_code.code, consume=True)
+        if stored is None or stored != authorization_code:
+            raise TokenError(error="invalid_grant", error_description="The code expired or was already used")
+        grant = stored.grant
         return OAuthToken(
             access_token=self.seal.close(
                 self.TOKEN,

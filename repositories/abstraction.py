@@ -29,6 +29,8 @@ from models.abstraction import IModel
 from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.request.context import get_request_context
 
+_POSTGRES = Depends(UtilityDependency(key=Utility.POSTGRES_DATABASE))
+
 
 # For a table in Postgres. Pass the table's own model as model, and any others it joins by name.
 class IRepository(RepositoryLayer):
@@ -36,9 +38,7 @@ class IRepository(RepositoryLayer):
         self,
         model: type[IModel],
         *args: Any,
-        postgres_database: PostgresDatabaseUtility = Depends(
-            UtilityDependency(key=Utility.POSTGRES_DATABASE)
-        ),
+        postgres_database: PostgresDatabaseUtility = _POSTGRES,
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
@@ -121,6 +121,8 @@ class IRepository(RepositoryLayer):
 
     # Reads the latest row and keeps others from changing it until the open transaction ends.
     async def lock(self, entity_id: int) -> Any | None:
+        if self.postgres_database.current_connection is None:
+            raise RuntimeError("Use lock() inside async with postgres_database.transaction()")
         table = self.model.__table__
         conditions = [table.c.id == entity_id, *self._rule(self._belongs_to)]
         query = select(table).where(*conditions).with_for_update()
@@ -144,10 +146,10 @@ class IRepository(RepositoryLayer):
     # For a table with one row per owner. Only the given fields change, and a deleted row comes back.
     async def save_for_owner(self, owner: str, owner_id: int, values: dict[str, Any]) -> Any:
         table = self.model.__table__
-        await self._assert_editable(values={owner: owner_id, **values})
-        statement = insert(table).values(
-            {owner: owner_id, **values},
-        )
+        if owner in values:
+            raise ValueError("Pass the owner only through owner_id")
+        row = {owner: owner_id, **values}
+        statement = insert(table).values(row)
         changes: dict[str, Any] = {name: statement.excluded[name] for name in values}
         if "is_deleted" in table.c:
             changes["is_deleted"] = False
@@ -157,9 +159,9 @@ class IRepository(RepositoryLayer):
             index_elements=[table.c[owner]],
             set_=changes,
         ).returning(*table.c)
-        rows = await self.run_query(
-            query=query,
-        )
+        async with self.postgres_database.transaction():
+            await self._assert_editable(values=row)
+            rows = await self.run_query(query=query)
         return rows[0]
 
     # For check_ownership: true when the query finds a row.
@@ -203,7 +205,7 @@ class IRepository(RepositoryLayer):
         self._refuse_text(count)
         async with self.postgres_database.transaction() as connection:
             total = (await connection.execute(count)).scalar_one()
-        return await self.run_query(query=page), int(total)
+            return await self.run_query(query=page), int(total)
 
     # SQLAlchemy turns every value into a parameter; only hand-written SQL can let one through.
     @staticmethod

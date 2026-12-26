@@ -3,17 +3,19 @@ from typing import Any
 from abstractions.middleware import MiddlewareLayer
 from constants.layer.middleware import Middleware
 from factories.abstraction import IFactory
+from middlewares.access.agent import AgentAccessMiddleware
+from middlewares.access.blacklist import BlacklistMiddleware
+from middlewares.access.rate_limit import RateLimitMiddleware
+from middlewares.access.whitelist import WhitelistMiddleware
 from middlewares.auth.jwt import JWTAuthenticationMiddleware
 from middlewares.encryption.ecdh import ECDHDecryptionMiddleware
 from middlewares.exception import ExceptionMiddleware
-from middlewares.request.agent import AgentAccessMiddleware
-from middlewares.request.blacklist import BlacklistMiddleware
-from middlewares.request.cache import ConditionalCacheMiddleware
+from middlewares.logging.staff_access_log import StaffAccessLogMiddleware
+from middlewares.logging.transaction_log import TransactionLogMiddleware
 from middlewares.request.context import RequestContextMiddleware
 from middlewares.request.payload_size import PayloadSizeMiddleware
-from middlewares.request.rate_limit import RateLimitMiddleware
-from middlewares.request.security_headers import SecurityHeadersMiddleware
-from middlewares.request.whitelist import WhitelistMiddleware
+from middlewares.response.cache import ConditionalCacheMiddleware
+from middlewares.response.security_headers import SecurityHeadersMiddleware
 from middlewares.validation.injection import InjectionValidationMiddleware
 from middlewares.validation.pii import PIIRedactionMiddleware
 from middlewares.validation.secret_leak import SecretLeakMiddleware
@@ -39,6 +41,8 @@ class MiddlewareFactory(IFactory[MiddlewareLayer]):
             Middleware.REQUEST_CONTEXT: RequestContextMiddleware,
             Middleware.SECRET_LEAK: SecretLeakMiddleware,
             Middleware.SECURITY_HEADERS: SecurityHeadersMiddleware,
+            Middleware.STAFF_ACCESS_LOG: StaffAccessLogMiddleware,
+            Middleware.TRANSACTION_LOG: TransactionLogMiddleware,
             Middleware.WEBSOCKET_CONTEXT: WebSocketContextMiddleware,
             Middleware.WEBSOCKET_EXCEPTION: WebSocketExceptionMiddleware,
             Middleware.WEBSOCKET_MESSAGE: WebSocketMessageMiddleware,

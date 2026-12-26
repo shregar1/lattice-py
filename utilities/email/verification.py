@@ -1,11 +1,9 @@
-from typing import List
-
 import idna
 
 from constants.disposable_email import DisposableEmail
 
 
-def disposable_email_domains() -> List[str]:
+def disposable_email_domains() -> list[str]:
     return sorted(DisposableEmail.DOMAINS)
 
 
@@ -34,7 +32,5 @@ def is_disposable_email(email: str) -> bool:
 
 def reject_disposable_email(email: str) -> str:
     if is_disposable_email(email):
-        raise ValueError(
-            "Disposable email addresses are not accepted. Use a permanent email address."
-        )
+        raise ValueError("Disposable email addresses are not accepted. Use a permanent email address.")
     return email

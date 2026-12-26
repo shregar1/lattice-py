@@ -39,15 +39,14 @@ class HeroGPULLMUtility(ILLMUtility):
             if system:
                 body["instructions"] = system
         data = await self._post(self.API_URL, {"x-api-key": self.api_key}, body)
-        if not isinstance(data, dict):
-            raise LLMException(f"{self.provider} returned an unexpected answer")
+        if "status" in data and data["status"] not in ("completed", "success", "succeeded"):
+            raise LLMException("herogpu did not complete the request")
         text = self._text(data)
-        if not text:
-            raise LLMException(f"{self.provider} returned no text")
-        usage = data.get("usage") or {}
-        return LLMResponse(
+        usage = self._object(data.get("usage", {}))
+        return self._response(
             text=text,
-            provider=self.provider,
+            json_output=json_output,
+            schema=schema,
             model=data.get("model") or self.model,
             input_tokens=usage.get("input_tokens"),
             output_tokens=usage.get("output_tokens"),
@@ -56,12 +55,14 @@ class HeroGPULLMUtility(ILLMUtility):
     # A text model puts its answer in "output". A classifier can answer with the result alone.
     def _text(self, data: dict[str, Any]) -> str:
         if "output" not in data:
+            if not self.model.startswith(self.TASK_PREFIX):
+                raise LLMException("herogpu returned no output")
             result = {name: value for name, value in data.items() if name not in self.ENVELOPE}
             return json.dumps(result, ensure_ascii=False) if result else ""
         return "".join(
-            part.get("text") or ""
-            for item in data["output"] or []
+            self._text_part(part.get("text"))
+            for item in self._objects(data["output"])
             if item.get("type") == "message"
-            for part in item.get("content") or []
+            for part in self._objects(item.get("content"))
             if part.get("type") == "output_text"
         )

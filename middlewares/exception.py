@@ -29,8 +29,9 @@ class ExceptionMiddleware:
         except Exception as exc:
             state = Request(scope).state
             urn = getattr(state, "urn", "")
-            # The full error stays in the server log; the URN links it to the response.
-            logger.opt(exception=exc).error("Unhandled error on {}, transaction {}", scope["path"], urn)
+            # Exception messages and literal URLs may include provider data or caller credentials.
+            route = getattr(scope.get("route"), "path", "unmatched")
+            logger.error("Unhandled {} on {}, transaction {}", type(exc).__name__, route, urn)
             if started:
                 # Part of the response is already sent, so it can only be cut short.
                 raise

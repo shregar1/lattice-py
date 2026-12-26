@@ -33,17 +33,19 @@ class GeminiLLMUtility(ILLMUtility):
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
         data = await self._post(self.API_URL.format(model=self.model), {"x-goog-api-key": self.api_key}, body)
-        candidate = (data.get("candidates") or [{}])[0]
-        parts = (candidate.get("content") or {}).get("parts") or []
-        text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
-        if not text:
-            raise LLMException("gemini returned no text")
+        candidates = self._objects(data.get("candidates"))
+        if not candidates:
+            raise LLMException("gemini returned no candidates")
+        candidate = candidates[0]
+        parts = self._objects(self._object(candidate.get("content")).get("parts"))
+        text = "".join(self._text_part(part.get("text", "")) for part in parts if not part.get("thought"))
         if json_output and candidate.get("finishReason") == "MAX_TOKENS":
             raise LLMException("gemini ran out of tokens before finishing the JSON")
-        usage = data.get("usageMetadata") or {}
-        return LLMResponse(
+        usage = self._object(data.get("usageMetadata", {}))
+        return self._response(
             text=text,
-            provider=self.provider,
+            json_output=json_output,
+            schema=schema,
             model=self.model,
             input_tokens=usage.get("promptTokenCount"),
             output_tokens=usage.get("candidatesTokenCount"),

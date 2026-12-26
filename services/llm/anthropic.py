@@ -9,15 +9,13 @@ from dependencies.utility import UtilityDependency
 from services.llm.abstraction import ILLMClientService
 from utilities.llm.claude import ClaudeLLMUtility
 
+_LLM_DEPENDENCY = Depends(UtilityDependency(key=Utility.CLAUDE_LLM))
+
 
 class AnthropicClientService(ILLMClientService):
     def __init__(
         self,
-        llm_utility: ClaudeLLMUtility = Depends(
-            UtilityDependency(
-                key=Utility.CLAUDE_LLM,
-            )
-        ),
+        llm_utility: ClaudeLLMUtility = _LLM_DEPENDENCY,
         *args: Any,
         **kwargs: Any,
     ) -> None:

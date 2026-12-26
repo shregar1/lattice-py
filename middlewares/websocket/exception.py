@@ -36,8 +36,9 @@ class WebSocketExceptionMiddleware:
         except WebSocketDisconnect:
             # The client left while the handler was waiting for it.
             return
-        except Exception as exc:
-            logger.opt(exception=exc).error("WebSocket failed on {}", scope["path"])
+        except Exception as exc:  # noqa: BLE001 - final exception boundary for open sockets
+            route = getattr(scope.get("route"), "path", "unmatched")
+            logger.error("WebSocket failed on {} ({})", route, type(exc).__name__)
             if not closed:
                 await send(
                     {

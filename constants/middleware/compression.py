@@ -1,4 +1,4 @@
-from typing import Final, FrozenSet, Tuple
+from typing import Final
 
 from constants.abstraction import IConstant
 from constants.http.status import HTTPStatus
@@ -11,9 +11,9 @@ class Compression(IConstant):
     MINIMUM_BYTES: Final[int] = 1024
     # From this size on, compressing would hold up the other requests.
     BACKGROUND_BYTES: Final[int] = 64 * 1024
-    TEXT_ENDINGS: Final[Tuple[str, ...]] = ("/json", "+json", "/xml", "+xml", "/javascript")
-    STREAMED_TYPES: Final[FrozenSet[str]] = frozenset({"text/event-stream"})
-    SKIPPED_STATUSES: Final[FrozenSet[int]] = frozenset(
+    TEXT_ENDINGS: Final[tuple[str, ...]] = ("/json", "+json", "/xml", "+xml", "/javascript")
+    STREAMED_TYPES: Final[frozenset[str]] = frozenset({"text/event-stream"})
+    SKIPPED_STATUSES: Final[frozenset[int]] = frozenset(
         {HTTPStatus.NO_CONTENT, HTTPStatus.PARTIAL_CONTENT, HTTPStatus.NOT_MODIFIED}
     )
 

@@ -1,51 +1,99 @@
 import asyncio
-import time
+from contextlib import suppress
 from datetime import UTC, datetime
 from ipaddress import ip_address, ip_network
+from time import monotonic
 from typing import Any
 
 from constants.middleware.blacklist import Blacklist, BlacklistType
+from constants.mongo import MongoSetting
 from startup import logger
 from utilities.abstraction import IUtility
+from utilities.metrics import increment
 
 
 # Every block is held in memory, so a request never waits for MongoDB.
 class BlacklistUtility(IUtility):
-    def __init__(self, refresh_seconds: float = Blacklist.REFRESH_SECONDS, *args: Any, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        refresh_seconds: float = Blacklist.REFRESH_SECONDS,
+        *args: Any,
+        max_stale_seconds: float = 300,
+        read_timeout_seconds: float = MongoSetting.TIMEOUT_MS / 1000,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(*args, **kwargs)
-        self.refresh_seconds = refresh_seconds
+        if min(refresh_seconds, read_timeout_seconds, max_stale_seconds) <= 0:
+            raise ValueError("Blacklist intervals must be positive")
+        # Keep time for a full read before the last snapshot expires, even
+        # when the configured freshness limit is shorter than the default poll.
+        self.refresh_seconds = min(refresh_seconds, max_stale_seconds / 2)
+        self.read_timeout_seconds = min(read_timeout_seconds, max_stale_seconds / 4)
+        self.max_stale_seconds = max_stale_seconds
+        self._loaded_monotonic: float | None = None
+        self._stale_reported = False
         self.repository: Any = None
-        self._indexed = False
-        self._tried_at = 0.0
+        self.loaded_at: datetime | None = None
         self._task: asyncio.Task | None = None
         self._values: dict[tuple[str, str], datetime | None] = {}
         self._networks: list[tuple[Any, datetime | None]] = []
 
     async def start(self, repository: Any) -> None:
         self.repository = repository
+        self.loaded_at = None
+        self._loaded_monotonic = None
+        self._stale_reported = False
         await self.refresh()
+        self._task = asyncio.create_task(self._poll())
+
+    @property
+    def ready(self) -> bool:
+        return self.repository is None or (self._loaded_monotonic is not None and not self._is_stale())
+
+    def _is_stale(self) -> bool:
+        if self._loaded_monotonic is None or monotonic() - self._loaded_monotonic < self.max_stale_seconds:
+            return False
+        if not self._stale_reported:
+            self._stale_reported = True
+            increment("blacklist_stale")
+            logger.error(f"Blacklist snapshot expired, last success {self.loaded_at}")
+        return True
+
+    async def _poll(self) -> None:
+        while True:
+            await asyncio.sleep(self.refresh_seconds)
+            await self.refresh()
+
+    async def stop(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._task
+            self._task = None
 
     async def refresh(self) -> None:
-        self._tried_at = time.monotonic()
         try:
-            if not self._indexed:
-                await self.repository.create_indexes()
-                self._indexed = True
-            entries = await self.repository.list()
-        except Exception as exc:
-            # The blocks read last stay in force until MongoDB is back.
-            logger.error("Blacklist could not be read: {}", type(exc).__name__)
+            # Bound the whole snapshot, including all cursor batches.
+            async with asyncio.timeout(self.read_timeout_seconds):
+                entries = await self.repository.list()
+            values, networks = {}, []
+            for entry in entries:
+                if entry.type == BlacklistType.IP and "/" in entry.value:
+                    networks.append((ip_network(entry.value), entry.expires_at))
+                else:
+                    values[(entry.type, entry.value)] = entry.expires_at
+        except Exception as exc:  # noqa: BLE001 - keep the last valid policy on read failure
+            increment("blacklist_refresh_failures")
+            self._is_stale()
+            logger.error(f"Blacklist read failed ({type(exc).__name__}), last success {self.loaded_at}")
             return
-        values, networks = {}, []
-        for entry in entries:
-            if entry.type == BlacklistType.IP and "/" in entry.value:
-                networks.append((ip_network(entry.value), entry.expires_at))
-            else:
-                values[(entry.type, entry.value)] = entry.expires_at
         self._values, self._networks = values, networks
+        self.loaded_at = datetime.now(UTC)
+        self._loaded_monotonic = monotonic()
+        self._stale_reported = False
+        logger.debug(f"Blacklist refreshed at {self.loaded_at}")
 
     def is_blocked(self, entry_type: str, value: Any) -> bool:
-        self._refresh_when_due()
         if value is None or value == "":
             return False
         if entry_type == BlacklistType.IP:
@@ -69,12 +117,6 @@ class BlacklistUtility(IUtility):
     @staticmethod
     def _is_active(expires_at: datetime | None) -> bool:
         return expires_at is None or expires_at > datetime.now(UTC)
-
-    def _refresh_when_due(self) -> None:
-        if self.repository is None or time.monotonic() - self._tried_at < self.refresh_seconds:
-            return
-        if self._task is None or self._task.done():
-            self._task = asyncio.get_running_loop().create_task(self.refresh())
 
     @property
     def entity(self) -> str:

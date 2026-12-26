@@ -1,29 +1,45 @@
-import sys
+import argparse
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
+from application import create_app
+from configurations.runtime import Settings
 from dtos.simulation import CaseResultDTO
-from main import app
 from scripts.simulation.journeys import JOURNEYS
 from scripts.simulation.runner import SimulationRunner
 from utilities.simulation.client import SimulationClient
 
 
-# Calls the app in memory. Point DATABASE_URL at a throwaway database first: the calls really write.
 class Simulation:
-    def run(self) -> int:
+    def run(self, *, strict: bool = False) -> int:
         results: list[CaseResultDTO] = []
-        with SimulationClient(app) as client:
-            runner = SimulationRunner(client)
-            for journey in JOURNEYS:
-                results.extend(runner.run(journey))
+        # Never load deployment credentials, databases or object storage for examples.
+        with TemporaryDirectory() as directory:
+            app = create_app(Settings(local_directory=Path(directory)))
+            token = app.state.jwt.create_access_token("simulation", user_type_code="ADMIN")
+            with SimulationClient(app) as client:
+                runner = SimulationRunner(client, {"admin_token": token})
+                for journey in JOURNEYS:
+                    results.extend(runner.run(journey))
         for result in results:
             print(f"{'FAIL' if result.problems else 'PASS'} {result.journey}: {result.case}")
             for problem in result.problems:
                 print(f"     {problem}")
         failed = sum(bool(result.problems) for result in results)
-        missing = len(runner.missing(JOURNEYS))
-        print(f"{len(results) - failed} passed, {failed} failed, {missing} APIs have no sample yet")
-        return 1 if failed else 0
+        missing = runner.missing(JOURNEYS)
+        print(f"{len(results) - failed} passed, {failed} failed, {len(missing)} uncovered operations")
+        for operation in sorted(missing):
+            print(f"Missing sample for {operation}")
+        return int(bool(failed or (strict and (not results or missing))))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--strict", action="store_true", help="Fail on zero cases or missing operation coverage"
+    )
+    return Simulation().run(strict=parser.parse_args().strict)
 
 
 if __name__ == "__main__":
-    sys.exit(Simulation().run())
+    raise SystemExit(main())

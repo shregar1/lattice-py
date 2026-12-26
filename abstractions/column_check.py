@@ -14,6 +14,8 @@ from pydantic_core import MultiHostUrl, PydanticCustomError, PydanticKnownError,
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Column,
+    ColumnElement,
     Date,
     DateTime,
     Double,
@@ -26,6 +28,9 @@ from sqlalchemy import (
     Text,
     Time,
     Uuid,
+    and_,
+    cast,
+    func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, REAL
 from sqlalchemy.types import TypeDecorator, TypeEngine
@@ -120,15 +125,26 @@ class ColumnCheck:
 
     # The rules of the table, for the limits that are not a part of the type.
     @classmethod
-    def constraints(cls, column: str, field: FieldInfo, kind: TypeEngine[Any]) -> dict[str, str]:
+    def constraints(cls, column: Column[Any], field: FieldInfo) -> dict[str, ColumnElement[bool]]:
+        kind = column.type.kind
         limits = cls.limits(field)
-        rules: dict[str, str] = {}
-        if type(kind) is Text and "max_length" in limits:
-            rules["length"] = f"char_length({column}) <= {limits['max_length']}"
-        signs = (("ge", ">="), ("le", "<="))
-        ranges = [f"{column} {sign} {limits[name]}" for name, sign in signs if name in limits]
+        rules: dict[str, ColumnElement[bool]] = {}
+        if isinstance(kind, (String, LargeBinary)):
+            length = func.octet_length(column) if isinstance(kind, LargeBinary) else func.char_length(column)
+            if "min_length" in limits:
+                rules["minimum"] = length >= limits["min_length"]
+            if "max_length" in limits and (not kind.length or kind.length > limits["max_length"]):
+                rules["length"] = length <= limits["max_length"]
+        comparisons = {"ge": column.__ge__, "gt": column.__gt__, "le": column.__le__, "lt": column.__lt__}
+        ranges = [compare(limits[name]) for name, compare in comparisons.items() if name in limits]
         if ranges:
-            rules["range"] = " AND ".join(ranges)
+            rules["range"] = and_(*ranges)
+        if "multiple_of" in limits:
+            number = cast(column, Numeric) if isinstance(kind, Float) else column
+            rules["multiple"] = number % limits["multiple_of"] == 0
+        choices = cls._choices(field)
+        if choices:
+            rules["choices"] = column.in_(choices)
         return rules
 
     @staticmethod

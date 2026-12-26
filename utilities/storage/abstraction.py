@@ -45,12 +45,12 @@ class IStorageUtility(IUtility):
     async def list_objects(
         self,
         prefix: str = "",
-        max_keys: int = 1000,
+        max_keys: int | None = None,
     ) -> list[dict[str, Any]]:
         pass
 
     @abstractmethod
-    def public_url(self, key: str) -> str:
+    def public_url(self, key: str) -> str | None:
         pass
 
     @abstractmethod

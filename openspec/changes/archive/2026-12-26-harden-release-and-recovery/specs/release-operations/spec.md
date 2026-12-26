@@ -1,0 +1,30 @@
+## ADDED Requirements
+
+### Requirement: Isolate recovery targets
+The system MUST bind a database to one storage destination and prevent restored reservations from authorizing cleanup.
+
+#### Scenario: Backup overlaps a successful upload
+- **WHEN** an upload commits after the snapshot and a restored database is paired with the source bucket
+- **THEN** cleanup refuses to delete and the restored database has no source reservations
+
+#### Scenario: Ambiguous recovery target
+- **WHEN** the configured database endpoint cannot be resolved consistently
+- **THEN** recovery stops before writing to either destination
+
+### Requirement: Validate deployment identity
+Releases MUST validate the stage and database target before migration, check stage before rollback and verify the tested artifact is serving.
+
+#### Scenario: Different migration database
+- **WHEN** runtime and migration credentials reference different targets
+- **THEN** no migrations run
+
+#### Scenario: Previous build responds
+- **WHEN** a worker returns success with an unexpected release digest
+- **THEN** activation fails
+
+### Requirement: Detect missing checks
+Monitoring MUST detect stale readiness checks and failed or overdue maintenance jobs.
+
+#### Scenario: No recent readiness checks
+- **WHEN** readiness stops completing while metrics remain available
+- **THEN** the monitoring rules raise an alert

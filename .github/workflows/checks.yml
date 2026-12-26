@@ -1,0 +1,120 @@
+name: Backend checks
+
+on:
+  workflow_call:
+    outputs:
+      digest:
+        description: SHA-256 of the tested release manifest
+        value: ${{ jobs.bundle.outputs.digest }}
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install uv==0.11.6
+      - id: build
+        run: |
+          bash deploy/build.sh "$RUNNER_TEMP/bundle"
+          digest=$(sha256sum "$RUNNER_TEMP/bundle/SHA256SUMS" | cut -d' ' -f1)
+          python deploy/release.py install-test "$RUNNER_TEMP/bundle" --digest "$digest" --test-root "$RUNNER_TEMP/releases"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Verified release manifest SHA-256 \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lattice-wheel
+          path: ${{ runner.temp }}/bundle/
+          if-no-files-found: error
+
+  verify:
+    needs: bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: lattice_test
+          POSTGRES_USER: lattice
+          POSTGRES_PASSWORD: disposable
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U lattice -d lattice_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      LATTICE_TEST_DATABASE_URL: postgresql://lattice:disposable@localhost:5432/lattice_test
+      LATTICE_TEST_REDIS_URL: redis://localhost:6379/0
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install uv==0.11.6
+      - uses: actions/download-artifact@v4
+        with:
+          name: lattice-wheel
+          path: ${{ runner.temp }}/bundle
+      - name: Install the candidate wheel with all SDKs
+        env:
+          RELEASE_DIGEST: ${{ needs.bundle.outputs.digest }}
+        run: |
+          (cd "$RUNNER_TEMP/bundle" && echo "$RELEASE_DIGEST  SHA256SUMS" | sha256sum --check && sha256sum --check SHA256SUMS)
+          uv sync --locked --all-extras --no-install-project
+          uv pip install --python .venv/bin/python --no-deps "$RUNNER_TEMP"/bundle/*.whl
+      - name: Select PostgreSQL client for recovery tests
+        run: |
+          tools=$(find /usr/lib/postgresql -name pg_dump -type f | sort -V | tail -1)
+          if [[ -z "$tools" ]] || (( $("$tools" --version | awk '{print $3}' | cut -d. -f1) < 17 )); then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client-17
+            tools=/usr/lib/postgresql/17/bin/pg_dump
+          fi
+          dirname "$tools" >> "$GITHUB_PATH"
+      - run: make lint format-check
+      - name: Run the full suite against the installed wheel outside the source tree
+        run: |
+          mkdir "$RUNNER_TEMP/wheel-tests"
+          cp -R tests deploy pyproject.toml "$RUNNER_TEMP/wheel-tests/"
+          (cd "$RUNNER_TEMP/wheel-tests" && "$GITHUB_WORKSPACE/.venv/bin/python" -I -m pytest -q -rs)
+          .venv/bin/python -I scripts/smoke_wheel.py
+          .venv/bin/python -I -m scripts.simulation --strict
+      - name: Check the minimal distribution
+        run: |
+          UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/core" uv sync --locked --no-install-project
+          uv pip install --python "$RUNNER_TEMP/core/bin/python" --no-deps "$RUNNER_TEMP"/bundle/*.whl
+          "$RUNNER_TEMP/core/bin/python" -I -m scripts.simulation --strict
+      - name: Verify development without optional SDKs
+        run: |
+          UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/dev" uv sync --locked --extra dev --no-install-project
+          uv pip install --python "$RUNNER_TEMP/dev/bin/python" --no-deps "$RUNNER_TEMP"/bundle/*.whl
+          "$RUNNER_TEMP/dev/bin/python" -m pytest -q
+      - name: Check alert rules
+        if: matrix.python == '3.13'
+        run: docker run --rm -v "$PWD/deploy/monitoring:/rules:ro" --entrypoint /bin/promtool prom/prometheus:v3.5.0 check rules /rules/lattice.rules.yml
+      - name: Test alert rules
+        if: matrix.python == '3.13'
+        run: docker run --rm -v "$PWD/deploy/monitoring:/rules:ro" -w /rules --entrypoint /bin/promtool prom/prometheus:v3.5.0 test rules lattice.rules.test.yml

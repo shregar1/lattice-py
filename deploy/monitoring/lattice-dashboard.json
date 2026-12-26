@@ -1,0 +1,138 @@
+{
+  "__inputs": [
+    {"name": "DS_PROMETHEUS", "label": "Prometheus", "type": "datasource", "pluginId": "prometheus", "pluginName": "Prometheus"}
+  ],
+  "uid": "lattice-api",
+  "title": "Lattice API",
+  "tags": ["lattice"],
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-6h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP responses by status",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type":"prometheus","uid":"${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "reqps", "min": 0}, "overrides": []},
+      "targets": [
+        {"refId":"A","legendFormat":"2xx","expr":"sum(rate(lattice_http_2xx_total{job=\"lattice-api\"}[$__rate_interval]))"},
+        {"refId":"B","legendFormat":"3xx","expr":"sum(rate(lattice_http_3xx_total{job=\"lattice-api\"}[$__rate_interval]))"},
+        {"refId":"C","legendFormat":"4xx","expr":"sum(rate(lattice_http_4xx_total{job=\"lattice-api\"}[$__rate_interval]))"},
+        {"refId":"D","legendFormat":"5xx","expr":"sum(rate(lattice_http_5xx_total{job=\"lattice-api\"}[$__rate_interval]))"}
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "HTTP response time",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type":"prometheus","uid":"${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []},
+      "targets": [
+        {"refId":"A","legendFormat":"p50","expr":"histogram_quantile(0.50, sum by (le) (rate(lattice_http_request_duration_seconds_bucket{job=\"lattice-api\"}[$__rate_interval])))"},
+        {"refId":"B","legendFormat":"p95","expr":"histogram_quantile(0.95, sum by (le) (rate(lattice_http_request_duration_seconds_bucket{job=\"lattice-api\"}[$__rate_interval])))"},
+        {"refId":"C","legendFormat":"p99","expr":"histogram_quantile(0.99, sum by (le) (rate(lattice_http_request_duration_seconds_bucket{job=\"lattice-api\"}[$__rate_interval])))"}
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Worker health · 1 means healthy",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "datasource": {"type":"prometheus","uid":"${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "targets": [
+        {"refId":"A","legendFormat":"Scrape · {{instance}}","expr":"up{job=\"lattice-api\"}"},
+        {"refId":"B","legendFormat":"Blacklist · {{instance}}","expr":"lattice_blacklist_ready{job=\"lattice-api\"}"}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Dependency failures · last 5 minutes",
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+      "datasource": {"type":"prometheus","uid":"${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "targets": [
+        {"refId":"A","legendFormat":"Readiness","expr":"sum(increase(lattice_readiness_failures_total{job=\"lattice-api\"}[5m]))"},
+        {"refId":"B","legendFormat":"Storage","expr":"sum(increase(lattice_storage_probe_failures_total{job=\"lattice-api\"}[5m]))"},
+        {"refId":"C","legendFormat":"Scanner","expr":"sum(increase(lattice_scanner_failures_total{job=\"lattice-api\"}[5m]))"},
+        {"refId":"D","legendFormat":"Blacklist refresh","expr":"sum(increase(lattice_blacklist_refresh_failures_total{job=\"lattice-api\"}[5m]))"},
+        {"refId":"E","legendFormat":"Blacklist expired","expr":"sum(increase(lattice_blacklist_stale_total{job=\"lattice-api\"}[5m]))"}
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "PostgreSQL pool utilization",
+      "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8},
+      "datasource": {"type":"prometheus","uid":"${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0}, "overrides": []},
+      "targets": [
+        {"refId":"A","legendFormat":"{{instance}}","expr":"lattice_postgres_connections_in_use{job=\"lattice-api\"} / lattice_postgres_connection_limit{job=\"lattice-api\"}"}
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Blacklist snapshot age",
+      "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8},
+      "datasource": {"type":"prometheus","uid":"${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []},
+      "targets": [
+        {"refId":"A","legendFormat":"{{instance}}","expr":"lattice_blacklist_age_seconds{job=\"lattice-api\"}"}
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Upload events · last 5 minutes",
+      "gridPos": {"x": 0, "y": 24, "w": 12, "h": 8},
+      "datasource": {"type":"prometheus","uid":"${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "targets": [
+        {"refId":"A","legendFormat":"Cleanup failed","expr":"sum(increase(lattice_upload_cleanup_failures_total{job=\"lattice-api\"}[5m]))"},
+        {"refId":"B","legendFormat":"Uncertain commit","expr":"sum(increase(lattice_upload_uncertain_commits_total{job=\"lattice-api\"}[5m]))"},
+        {"refId":"C","legendFormat":"Slots full","expr":"sum(increase(lattice_upload_concurrency_rejections_total{job=\"lattice-api\"}[5m]))"},
+        {"refId":"D","legendFormat":"Scanner rejection","expr":"sum(increase(lattice_scanner_rejections_total{job=\"lattice-api\"}[5m]))"}
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Rate limit events · last 5 minutes",
+      "gridPos": {"x": 12, "y": 24, "w": 12, "h": 8},
+      "datasource": {"type":"prometheus","uid":"${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "targets": [
+        {"refId":"A","legendFormat":"Redis fallback","expr":"sum(increase(lattice_rate_limit_fallbacks_total{job=\"lattice-api\"}[5m]))"},
+        {"refId":"B","legendFormat":"Rejected","expr":"sum(increase(lattice_rate_limit_rejections_total{job=\"lattice-api\"}[5m]))"}
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Time since last completed readiness check",
+      "gridPos": {"x": 0, "y": 32, "w": 12, "h": 8},
+      "datasource": {"type":"prometheus","uid":"${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []},
+      "targets": [
+        {"refId":"A","legendFormat":"{{instance}}","expr":"time() - (lattice_readiness_last_check_timestamp_seconds{job=\"lattice-api\"} > 0)"}
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Daily jobs · 1 means last run succeeded",
+      "gridPos": {"x": 12, "y": 32, "w": 12, "h": 8},
+      "datasource": {"type":"prometheus","uid":"${DS_PROMETHEUS}"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1}, "overrides": []},
+      "targets": [
+        {"refId":"A","legendFormat":"{{timer}} · {{instance}}","expr":"lattice_timer_success{job=\"lattice-jobs\"}"}
+      ]
+    }
+  ]
+}

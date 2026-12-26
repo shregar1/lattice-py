@@ -17,12 +17,16 @@ class ContentDispositionUtility(IRequestUtility):
         fallback: str = "download",
     ) -> str:
         name = "".join(
-            character for character in str(filename or "") if not unicodedata.category(character).startswith("C")
+            character
+            for character in str(filename or "")
+            if not unicodedata.category(character).startswith("C")
         ).strip()
         if not name:
             return f'{disposition}; filename="{fallback}"'
         letters = "".join(
-            character for character in unicodedata.normalize("NFKD", name) if not unicodedata.combining(character)
+            character
+            for character in unicodedata.normalize("NFKD", name)
+            if not unicodedata.combining(character)
         )
         ascii_name = cls.SAFE_ASCII.sub("_", letters).strip(" ")
         if not ascii_name.strip("._ "):

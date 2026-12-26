@@ -24,6 +24,8 @@ class JWTUtility(IUtility):
         access_ttl_seconds: int = 3600,
         refresh_ttl_seconds: int = 7 * 24 * 3600,
         *args: Any,
+        previous_secret: str = "",
+        previous_refresh_secret: str = "",
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
@@ -31,6 +33,8 @@ class JWTUtility(IUtility):
         self.refresh_secret = refresh_secret or first_env("JWT_REFRESH_SECRET")
         if not self.secret or not self.refresh_secret:
             raise RuntimeError("Set JWT_SECRET and JWT_REFRESH_SECRET")
+        self.previous_secret = previous_secret
+        self.previous_refresh_secret = previous_refresh_secret
         self.issuer = issuer or first_env("JWT_ISSUER", default="lattice")
         self.audience = audience or first_env("JWT_AUDIENCE", default="lattice-api")
         self.algorithm = algorithm
@@ -44,10 +48,18 @@ class JWTUtility(IUtility):
         return self._encode(subject, self.REFRESH, self.refresh_secret, self.refresh_ttl_seconds, claims)
 
     def decode_access_token(self, token: str) -> dict[str, Any]:
-        return self._decode(token, self.ACCESS, self.secret)
+        return self._verify(token, self.ACCESS, self.secret, self.previous_secret)
 
     def decode_refresh_token(self, token: str) -> dict[str, Any]:
-        return self._decode(token, self.REFRESH, self.refresh_secret)
+        return self._verify(token, self.REFRESH, self.refresh_secret, self.previous_refresh_secret)
+
+    def _verify(self, token: str, purpose: str, secret: str, previous: str) -> dict[str, Any]:
+        try:
+            return self._decode(token, purpose, secret)
+        except jwt.InvalidSignatureError:
+            if not previous:
+                raise
+            return self._decode(token, purpose, previous)
 
     def _encode(self, subject: str, purpose: str, secret: str, ttl: int, claims: dict[str, Any]) -> str:
         now = int(time.time())
@@ -76,6 +88,18 @@ class JWTUtility(IUtility):
             issuer=self.issuer,
             options={"require": ["exp", "iat", "iss", "aud", "sub", "jti", "type"]},
         )
+        tenant = claims.get("tenant_urn")
+        if tenant is not None and (
+            not isinstance(tenant, str) or not tenant.strip() or len(tenant) > 255 or "\x00" in tenant
+        ):
+            raise jwt.InvalidTokenError("Invalid tenant")
+        if (
+            not isinstance(claims["sub"], str)
+            or not claims["sub"].strip()
+            or len(claims["sub"]) > 255
+            or "\x00" in claims["sub"]
+        ):
+            raise jwt.InvalidTokenError("Invalid subject")
         if claims["type"] != purpose:
             raise jwt.InvalidTokenError("Invalid token purpose")
         return claims

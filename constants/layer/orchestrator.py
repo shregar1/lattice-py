@@ -2,7 +2,7 @@ from constants.layer.abstraction import ILayerConstant
 
 
 class Orchestrator(ILayerConstant):
-    # Add each orchestrator here. The value is the name itself.
+    UPLOAD = "UPLOAD"
 
     @property
     def entity(self) -> str:

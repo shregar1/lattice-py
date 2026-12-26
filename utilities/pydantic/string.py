@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional, Self
+from typing import Any, ClassVar, Self
 from zoneinfo import ZoneInfo
 
 from pydantic import AnyUrl, HttpUrl, TypeAdapter, validate_email
@@ -10,22 +10,22 @@ from utilities.pydantic.abstraction import IField
 
 
 class StringField(IField):
-    RULES = {"allow_empty": True}
+    RULES: ClassVar[dict[str, Any]] = {"allow_empty": True}
 
 
 class TextField(StringField):
-    RULES = {"description": "Long text", "examples": ["A few sentences of text."]}
+    RULES: ClassVar[dict[str, Any]] = {"description": "Long text", "examples": ["A few sentences of text."]}
 
 
 class DescriptionField(TextField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "What this is, in a few sentences",
         "examples": ["Builds the booking API."],
     }
 
 
 class NameField(StringField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "Name",
         "examples": ["Asha Rao"],
         "allow_empty": False,
@@ -36,7 +36,7 @@ class NameField(StringField):
 # domains: the only domains accepted, as a list or a constants class. A subdomain is another domain.
 # allow_disposable: for signing in, where an older account may use a disposable address.
 class EmailField(StringField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "allow_empty": False,
         "allow_disposable": False,
         "description": "Email address",
@@ -46,10 +46,10 @@ class EmailField(StringField):
     }
     CHECKED = IField.CHECKED | {"domains", "allow_disposable"}
 
-    domains: Optional[List[str]]
+    domains: list[str] | None
 
     @classmethod
-    def create(cls, options: Dict[str, Any]) -> Self:
+    def create(cls, options: dict[str, Any]) -> Self:
         self = super().create(options)
         domains = self.rules.get("domains")
         self.domains = None if domains is None else self._domains(domains)
@@ -70,12 +70,12 @@ class EmailField(StringField):
                 {"domains": ", ".join(self.domains)},
             )
 
-    def documented(self) -> Dict[str, Any]:
+    def documented(self) -> dict[str, Any]:
         found = super().documented()
         return found if self.domains is None else {**found, "x-email-domains": self.domains}
 
     @classmethod
-    def _domains(cls, domains: Any) -> List[str]:
+    def _domains(cls, domains: Any) -> list[str]:
         if isinstance(domains, str):
             raise TypeError("Give the domains as a list")
         found = [normalized_domain(domain) for domain in cls.values(domains)]
@@ -87,12 +87,12 @@ class EmailField(StringField):
 
 # Left out when the DTO is printed or logged.
 class SecretField(StringField):
-    RULES = {"description": "Secret value", "repr": False, "allow_empty": False}
+    RULES: ClassVar[dict[str, Any]] = {"description": "Secret value", "repr": False, "allow_empty": False}
 
 
 # The length is for a new password. Pass min_length=None where an old one is checked.
 class PasswordField(SecretField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "Password",
         "min_length": Auth.PASSWORD_MIN_LENGTH,
         "max_length": Auth.PASSWORD_MAX_LENGTH,
@@ -101,16 +101,20 @@ class PasswordField(SecretField):
 
 
 class TokenField(SecretField):
-    RULES = {"description": "Token"}
+    RULES: ClassVar[dict[str, Any]] = {"description": "Token"}
 
 
 class OTPField(SecretField):
-    RULES = {"description": "One-time code", "examples": ["482913"], "pattern": r"^[0-9]{4,8}$"}
+    RULES: ClassVar[dict[str, Any]] = {
+        "description": "One-time code",
+        "examples": ["482913"],
+        "pattern": r"^[0-9]{4,8}$",
+    }
 
 
 # The hash of a password, never the password itself.
 class Argon2Field(SecretField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "Argon2 hash",
         "max_length": 255,
         "pattern": r"^\$argon2(id|i|d)\$(v=[0-9]+\$)?m=[0-9]+,t=[0-9]+,p=[0-9]+"
@@ -120,14 +124,14 @@ class Argon2Field(SecretField):
 
 # The hash of a password, never the password itself. Always 60 characters, with a cost from 4 to 31.
 class BcryptField(SecretField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "Bcrypt hash",
         "pattern": r"^\$2[abxy]\$(0[4-9]|[12][0-9]|3[01])\$[./A-Za-z0-9]{53}$",
     }
 
 
 class URLField(StringField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "allow_empty": False,
         "description": "URL",
         "examples": ["https://example.com/page"],
@@ -144,12 +148,12 @@ class URLField(StringField):
 
 
 class HTTPURLField(URLField):
-    RULES = {"description": "Web address starting with http or https"}
+    RULES: ClassVar[dict[str, Any]] = {"description": "Web address starting with http or https"}
     URL = TypeAdapter(HttpUrl)
 
 
 class PhoneField(StringField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "allow_empty": False,
         "description": "Phone number, with or without the dialling code",
         "examples": ["8000000001"],
@@ -159,7 +163,7 @@ class PhoneField(StringField):
 
 
 class CodeField(StringField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "Lookup code",
         "examples": ["FULL_TIME"],
         "allow_empty": False,
@@ -168,7 +172,7 @@ class CodeField(StringField):
 
 
 class CurrencyCodeField(CodeField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "Currency code of three letters (ISO 4217)",
         "examples": ["INR"],
         "max_length": 3,
@@ -178,7 +182,7 @@ class CurrencyCodeField(CodeField):
 
 # The country itself. A dialling code such as +91 is not one.
 class CountryCodeField(CodeField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "Country code of two letters (ISO 3166)",
         "examples": ["IN"],
         "max_length": 2,
@@ -187,7 +191,7 @@ class CountryCodeField(CodeField):
 
 
 class DialCodeField(CodeField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "Dialling code of the country",
         "examples": ["+91"],
         "max_length": 5,
@@ -196,7 +200,7 @@ class DialCodeField(CodeField):
 
 
 class SlugField(StringField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "allow_empty": False,
         "description": "Name used in a URL",
         "examples": ["sample-company"],
@@ -206,7 +210,7 @@ class SlugField(StringField):
 
 
 class TimezoneField(StringField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "allow_empty": False,
         "description": "Time zone name",
         "examples": ["Asia/Kolkata"],

@@ -1,4 +1,5 @@
 from typing import Any
+from urllib.parse import quote, urlsplit
 
 from utilities.env import first_env
 from utilities.payments.abstraction import IPaymentGatewayUtility
@@ -22,6 +23,15 @@ class StripeGatewayUtility(IPaymentGatewayUtility):
 
     def is_configured(self) -> bool:
         return bool(self.secret_key)
+
+    @staticmethod
+    def _matches_payment(body: dict[str, Any], payment_urn: str) -> bool:
+        metadata = body.get("metadata")
+        return (
+            bool(payment_urn.strip())
+            and isinstance(metadata, dict)
+            and metadata.get("payment_urn") == payment_urn
+        )
 
     async def create_checkout_session(
         self,
@@ -55,32 +65,57 @@ class StripeGatewayUtility(IPaymentGatewayUtility):
             form=form,
         )
         body = result.get("body", {}) if isinstance(result.get("body"), dict) else {}
-        if not result.get("ok"):
-            return {**result, "provider": self.provider}
+        session_url = body.get("url")
+        try:
+            url = urlsplit(session_url) if isinstance(session_url, str) else None
+            valid_link = url is not None and url.scheme == "https" and bool(url.hostname)
+        except ValueError:
+            valid_link = False
+        if (
+            not result["ok"]
+            or not self._matches_order(body, amount, currency, amount_field="amount_total")
+            or not self._matches_payment(body, payment_urn)
+            or not valid_link
+        ):
+            return self._failure(result)
         return {
             "ok": True,
             "status_code": result.get("status_code"),
             "provider": self.provider,
-            "order_id": body.get("id"),
-            "session_id": body.get("id"),
-            "session_url": body.get("url"),
-            "amount": body.get("amount_total", amount),
-            "currency": (body.get("currency") or currency).upper(),
+            "order_id": body["id"],
+            "session_id": body["id"],
+            "session_url": session_url,
+            "amount": body["amount_total"],
+            "currency": body["currency"].upper(),
             "raw": body,
         }
 
-    async def retrieve_checkout_session(self, session_id: str) -> dict[str, Any]:
+    async def retrieve_checkout_session(
+        self,
+        session_id: str,
+        *,
+        amount: int | None = None,
+        currency: str | None = None,
+        payment_urn: str | None = None,
+    ) -> dict[str, Any]:
         secret = self.secret_key
         result = await self._get_json(
-            f"{self.STRIPE_API_BASE}/v1/checkout/sessions/{session_id}",
+            f"{self.STRIPE_API_BASE}/v1/checkout/sessions/{quote(session_id, safe='')}",
             auth=(secret, ""),
         )
         body = result.get("body", {}) if isinstance(result.get("body"), dict) else {}
+        if (
+            not result["ok"]
+            or body.get("id") != session_id
+            or not self._matches_order(body, amount, currency, amount_field="amount_total")
+            or (payment_urn is not None and not self._matches_payment(body, payment_urn))
+        ):
+            return self._failure(result)
         return {
-            "ok": result.get("ok", False) and body.get("payment_status") == "paid",
+            "ok": body.get("payment_status") == "paid",
             "status_code": result.get("status_code"),
             "provider": self.provider,
-            "session_id": body.get("id", session_id),
+            "session_id": body["id"],
             "payment_status": body.get("payment_status"),
             "payment_intent": body.get("payment_intent"),
             "amount_total": body.get("amount_total"),
