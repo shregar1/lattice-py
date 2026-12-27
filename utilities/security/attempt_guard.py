@@ -4,7 +4,10 @@ from collections import OrderedDict
 from threading import Lock
 from typing import Any
 
+from redis.exceptions import RedisError
+
 from exceptions.http import TooManyRequestsException
+from startup import logger
 from utilities.abstraction import IUtility
 
 
@@ -37,7 +40,10 @@ return used
     async def forget(self, purpose: str, subject: str) -> None:
         key = self._key(purpose, subject)
         if self.redis_client is not None:
-            await self.redis_client.delete(key)
+            try:
+                await self.redis_client.delete(key)
+            except (RedisError, OSError) as problem:
+                logger.warning(f"An attempt count stays in Redis: {type(problem).__name__}")
         with self._lock:
             self._entries.pop(key, None)
 
@@ -47,7 +53,11 @@ return used
 
     async def _add(self, key: str, seconds: int) -> int:
         if self.redis_client is not None:
-            return int(await self.redis_client.eval(self.COUNT, 1, key, seconds * 1000))
+            try:
+                return int(await self.redis_client.eval(self.COUNT, 1, key, seconds * 1000))
+            except (RedisError, OSError) as problem:
+                # This process goes on counting for itself.
+                logger.warning(f"Attempts are counted without Redis: {type(problem).__name__}")
         now = time.monotonic()
         with self._lock:
             used, ends = self._entries.pop(key, (0, 0.0))

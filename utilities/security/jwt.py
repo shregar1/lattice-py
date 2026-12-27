@@ -13,6 +13,8 @@ from utilities.request.context import get_request_context
 class JWTUtility(IUtility):
     ACCESS: str = "access"
     REFRESH: str = "refresh"
+    # Tokens are signed with a shared secret, so only these fit.
+    ALGORITHMS: tuple[str, ...] = ("HS256", "HS384", "HS512")
 
     def __init__(
         self,
@@ -37,6 +39,8 @@ class JWTUtility(IUtility):
         self.previous_refresh_secret = previous_refresh_secret
         self.issuer = issuer or first_env("JWT_ISSUER", default="lattice")
         self.audience = audience or first_env("JWT_AUDIENCE", default="lattice-api")
+        if algorithm not in self.ALGORITHMS:
+            raise RuntimeError(f"The JWT algorithm must be one of {', '.join(self.ALGORITHMS)}")
         self.algorithm = algorithm
         self.access_ttl_seconds = access_ttl_seconds
         self.refresh_ttl_seconds = refresh_ttl_seconds

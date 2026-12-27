@@ -7,6 +7,7 @@ from pydantic_core import PydanticCustomError
 from constants.auth import Auth
 from utilities.email.verification import email_domain, normalized_domain, reject_disposable_email
 from utilities.pydantic.abstraction import IField
+from utilities.security.canonical_text import CanonicalTextUtility
 
 
 class StringField(IField):
@@ -59,6 +60,9 @@ class EmailField(StringField):
 
     def check_rule(self, value: Any) -> Any:
         value = validate_email(super().check_rule(value))[1].lower()
+        # An address that only looks like another one is refused, not changed into it.
+        if CanonicalTextUtility.canonical(value) != value or CanonicalTextUtility.is_deceptive(value):
+            raise PydanticCustomError("email_letters", "The email address has letters that are not accepted")
         self.check_domain(value)
         return value if self.rules["allow_disposable"] else reject_disposable_email(value)
 

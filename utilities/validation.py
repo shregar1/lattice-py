@@ -21,6 +21,8 @@ def canonical_uuid(value: str) -> uuid.UUID | None:
 
 
 class ValidationUtility(IUtility):
+    MAXIMUM_TEXT = 2048
+
     def validate_none(self, value: Any, field_name: str = "field", required: bool = True) -> bool:
         if value is None:
             if required:
@@ -59,7 +61,8 @@ class ValidationUtility(IUtility):
     def validate_regex(
         self, value: str, pattern: str, field_name: str = "field", message: str | None = None
     ) -> str:
-        if not re.match(pattern, value):
+        # A long text can keep a pattern busy. No address, link or number is this long.
+        if len(value) > self.MAXIMUM_TEXT or not re.match(pattern, value):
             err_msg = message or f"{field_name} '{value}' does not match valid pattern"
             raise BadInputException(err_msg)
         return value

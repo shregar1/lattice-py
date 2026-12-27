@@ -13,6 +13,7 @@ from dtos.middleware import APIDTO, PayloadSizeDTO
 from utilities.env import EnvUtility
 from utilities.request.client import route_path
 from utilities.request.response import error_response
+from utilities.security.request_framing import RequestFramingUtility
 
 
 class PayloadRejected(Exception):
@@ -228,6 +229,10 @@ class PayloadSizeMiddleware:
         if sum(len(name) + len(value) for name, value in scope["headers"]) > limits.max_header_bytes:
             raise PayloadRejected(431, "HEADERS_TOO_LARGE", "The request headers are too large")
 
+        if scope.get("http_version", "1.1").startswith("1"):
+            problem = RequestFramingUtility.problem(scope["headers"])
+            if problem:
+                raise PayloadRejected(400, "BAD_REQUEST_FRAMING", problem)
         headers = Headers(scope=scope)
         counter = self._counter(headers.get("content-type", ""), limits)
         length = headers.get("content-length", "")

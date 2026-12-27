@@ -12,8 +12,8 @@ class HashingUtility(IUtility):
     _argon2 = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 
     # Argon2 reads all of a password, so unlike bcrypt it needs no limit to be right. The limit
-    # keeps huge texts from costing time and memory.
-    MAXIMUM_BYTES: ClassVar[int] = 512
+    # keeps huge texts from costing time and memory. 255 characters of any alphabet fit.
+    MAXIMUM_BYTES: ClassVar[int] = 1020
 
     def hash(self, password: str) -> str:
         if len(password.encode()) > self.MAXIMUM_BYTES:

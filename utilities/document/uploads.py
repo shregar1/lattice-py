@@ -1,4 +1,5 @@
 import re
+import zlib
 from io import BytesIO
 from pathlib import PurePath
 from zipfile import BadZipFile, ZipFile
@@ -39,6 +40,16 @@ async def read_document_bytes(file, maximum: int = MAX_DOCUMENT_BYTES) -> bytes:
     return data
 
 
+def _has_plain_xml(archive: ZipFile) -> bool:
+    # Word never writes a document type. One could pull in other files or grow without end.
+    for item in archive.infolist():
+        if item.filename.lower().endswith((".xml", ".rels")):
+            text = archive.read(item).replace(b"\x00", b"").upper()
+            if b"<!DOCTYPE" in text or b"<!ENTITY" in text:
+                return False
+    return True
+
+
 def verify_document_type(data: bytes, filename: str, *, allow_legacy_word: bool = False) -> str:
     suffix = PurePath(filename).suffix.lower()
     # Lightweight framing checks catch truncated uploads. They do not parse the whole document.
@@ -76,8 +87,9 @@ def verify_document_type(data: bytes, filename: str, *, allow_legacy_word: bool 
                     )
                     and not any(name.endswith("vbaproject.bin") for name in names)
                     and all(not (item.flag_bits & 1) for item in entries)
+                    and _has_plain_xml(archive)
                 ):
                     return _DOCUMENT_TYPES[suffix]
-        except (BadZipFile, RuntimeError, ValueError):
+        except (BadZipFile, EOFError, RuntimeError, ValueError, zlib.error):
             pass
     raise BadInputException("Unsupported document or file content does not match its extension")
