@@ -4,11 +4,17 @@ import uvicorn
 from dotenv import load_dotenv
 
 from application import create_app
+from configurations.runtime import Settings
 from scripts.verify_release import production_app
 from startup import logger
+from utilities.feature import FeatureUtility
 
 load_dotenv()
-app = production_app() if os.getenv("LATTICE_ENV") == "production" else create_app()
+production = os.getenv("LATTICE_ENV") == "production"
+if not production:
+    # A missing setting ends here, with a list of what to fix. The release checks its own.
+    FeatureUtility(Settings.from_env).start_or_stop()
+app = production_app() if production else create_app()
 
 
 def run() -> None:

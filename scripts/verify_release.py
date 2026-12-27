@@ -24,6 +24,7 @@ from constants.api.size import DOCUMENT_MAX_BYTES
 from models.document import Document
 from scripts.release_identity import ReleaseIdentity, installed_digest
 from utilities.database.target import postgres_url
+from utilities.feature import FeatureUtility
 from utilities.storage.s3 import S3StorageUtility
 
 
@@ -46,6 +47,8 @@ def production_settings() -> Settings:
 
 def production_app():
     """ASGI factory for serving releases. Recheck deployment policy on every boot."""
+    # A missing setting ends here, with a list of what to fix.
+    FeatureUtility(production_settings).start_or_stop()
     settings = production_settings()
     app = create_app(settings)
     digest = installed_digest()

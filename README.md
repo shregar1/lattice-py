@@ -63,6 +63,13 @@ Successful admin reads of document metadata, including MCP reads, require a comm
 - **Redis** — Set `REDIS_URL` for shared cache state. Rate limiting uses `RATE_LIMIT_REDIS_URL`, falling back to `REDIS_URL`. The default upload limit is 100 requests in 60 seconds per IP and per authenticated account. Authentication runs first, so rate-limit unauthenticated traffic at ingress. Probes are exempt. Missing or unavailable Redis results in worker-local state. Use shared Redis for consistent limits across workers. Only accepted quota checks charge budgets. When Redis is configured, coordination operations such as `SET NX` and `GETDEL` propagate connection failures.
 - **Providers** — Extras include `aws`, `mcp`, `payments`, `images`, `faker` and `dev`. S3 listings follow pagination and accept a total `max_keys` limit. SQS raises `QueueError` on failure and returns an empty list on an idle poll. Check payment results and reconcile uncertain orders before retrying. LLM selection accepts `provider:model` and comma-separated `LLM_FALLBACKS`. The aliases `anthropic` and `vercel` select `claude` and `vercel_gateway`. A requested JSON schema is validated on each attempt. Stripe checkout verifies the payment URN. Supply the expected `payment_urn` when retrieving a session.
 
+## Fail-safe start and shared helpers
+
+- **Start** — `FeatureUtility` checks the settings first. A missing critical one ends the program with exit code 1 and a list of what to fix. Optional features without settings stay off and are logged. Call `FeatureUtility.require(Feature.EMAIL)` where code cannot go on without one. The caller gets a 503.
+- **Compression** — `GzipUtility`, `BrotliUtility` and `PayloadCompressionUtility`, which picks one from `Accept-Encoding`. Unpacking stops at a size limit.
+- **Attack prevention** — in `utilities/security/`: attempt limits per account and single-use codes, look-alike names, slow patterns, XML and text with blanks.
+- **Performance** — in `utilities/performance/`: one query for many keys, a cache keyed by who is asking, and a log of slow calls.
+
 ## Extend the backend
 
 A request passes through the controller, orchestrator, service, repository and model. See [UploadController](controllers/api/v1/upload.py), [UploadOrchestrator](orchestrator/api/v1/upload.py) and [UploadService](services/upload.py) for a working example. Register a new class in `constants/layer/` and the corresponding factory. Register each API definition, controller and simulation journey together.
