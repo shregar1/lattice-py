@@ -16,9 +16,7 @@ class SafePatternUtility(IUtility):
 
     # For a pattern from this codebase on a text from outside.
     @classmethod
-    def match(
-        cls, pattern: str, text: str, maximum: int = MAXIMUM_TEXT
-    ) -> re.Match[str] | None:
+    def match(cls, pattern: str, text: str, maximum: int = MAXIMUM_TEXT) -> re.Match[str] | None:
         if len(text) > maximum:
             raise BadInputException(f"The text cannot be longer than {maximum} characters")
         return cls.compile(pattern).fullmatch(text)

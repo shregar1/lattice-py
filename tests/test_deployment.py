@@ -280,7 +280,12 @@ async def test_running_checks_loopback_and_prefixed_ingress_without_proxy_or_red
         requests.append(str(request.url))
         return httpx.Response(
             200,
-            headers={"X-Lattice-Stage": "production", "X-Lattice-Release": "d" * 64},
+            headers={
+                "X-Lattice-Stage": "production",
+                "X-Lattice-Release": "d" * 64,
+                "Cache-Control": "private, no-store",
+                "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+            },
         )
 
     client = httpx.AsyncClient
@@ -292,3 +297,37 @@ async def test_running_checks_loopback_and_prefixed_ingress_without_proxy_or_red
     monkeypatch.setattr(verify_release.httpx, "AsyncClient", local_client)
     await verify_release.running(settings)
     assert requests == ["http://127.0.0.1:8000/ready", "https://ingress.example.test/api/ready"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "policy, cache",
+    [
+        ("", "no-store"),
+        ("max-age=0", "no-store"),
+        ("max-age=31536000; includeSubDomains", "private"),
+        ("max-age=31536000; includeSubDomains", "x-no-store"),
+    ],
+)
+async def test_release_rejects_missing_protections(monkeypatch, policy, cache):
+    monkeypatch.setenv("LATTICE_STAGE", "production")
+    monkeypatch.setattr(verify_release, "installed_digest", lambda: "d" * 64)
+    headers = {
+        "X-Lattice-Stage": "production",
+        "X-Lattice-Release": "d" * 64,
+        "Cache-Control": cache,
+        "Strict-Transport-Security": policy,
+    }
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, headers=headers))
+    async with httpx.AsyncClient(transport=transport, base_url="https://ingress.example.test") as client:
+        with pytest.raises(RuntimeError, match="no-store|HSTS"):
+            await verify_release.verify_identity(client, Settings(metrics_token="m" * 40))
+
+
+def test_proxy_sets_one_transport_policy_even_on_errors():
+    from constants.middleware import MiddlewareHeader
+
+    proxy = (Path(__file__).resolve().parents[1] / "deploy" / "nginx.conf").read_text()
+    _, policy = MiddlewareHeader.STRICT_TRANSPORT_SECURITY
+    assert "proxy_hide_header Strict-Transport-Security;" in proxy
+    assert f'add_header Strict-Transport-Security "{policy}" always;' in proxy

@@ -40,9 +40,7 @@ class PayloadCompressionUtility(ICompressionUtility):
         return (packed, kind) if len(packed) < len(data) else (data, None)
 
     @classmethod
-    async def unpack(
-        cls, data: bytes, encoding: str | None, limit: int = Compression.MAXIMUM_BYTES
-    ) -> bytes:
+    async def unpack(cls, data: bytes, encoding: str | None, limit: int = Compression.MAXIMUM_BYTES) -> bytes:
         kind = (encoding or ContentEncoding.IDENTITY).strip().lower()
         if kind == ContentEncoding.IDENTITY:
             if len(data) > limit:

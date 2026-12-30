@@ -21,6 +21,7 @@ from configurations.runtime import Settings
 from constants.api.definition import APIDefinition
 from constants.api.definition.metadata import DOCUMENT_METADATA
 from constants.api.size import DOCUMENT_MAX_BYTES
+from constants.middleware import MiddlewareHeader
 from models.document import Document
 from scripts.release_identity import ReleaseIdentity, installed_digest
 from utilities.database.target import postgres_url
@@ -141,6 +142,12 @@ async def verify_identity(client: httpx.AsyncClient, settings: Settings) -> None
         or response.headers.get("x-lattice-release") != digest
     ):
         raise RuntimeError("Running stage or bundle digest does not match the selected release")
+    directives = response.headers.get("cache-control", "").lower().split(",")
+    if "no-store" not in {part.strip() for part in directives}:
+        raise RuntimeError("Authenticated readiness requires Cache-Control: no-store")
+    name, policy = MiddlewareHeader.STRICT_TRANSPORT_SECURITY
+    if response.url.scheme == "https" and response.headers.get(name, "").lower() != policy.lower():
+        raise RuntimeError("HTTPS ingress must serve the configured HSTS policy")
 
 
 async def running(settings: Settings) -> None:

@@ -36,7 +36,4 @@ class WebSocketOriginMiddleware:
         if not origin:
             # A browser always sends one. Without it, a cookie is not trusted.
             return "cookie" not in connection.headers
-        return (
-            origin in self.allowed_origins
-            or urlsplit(origin).netloc == connection.headers.get("host")
-        )
+        return origin in self.allowed_origins or urlsplit(origin).netloc == connection.headers.get("host")

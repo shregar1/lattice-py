@@ -65,9 +65,7 @@ class StartupReportDTO(IUtilityDTO):
 
     @property
     def disabled(self) -> tuple[FeatureStatusDTO, ...]:
-        return tuple(
-            each for each in self.features if not each.is_critical and not each.is_enabled
-        )
+        return tuple(each for each in self.features if not each.is_critical and not each.is_enabled)
 
     @property
     def entity(self) -> str:

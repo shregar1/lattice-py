@@ -21,7 +21,7 @@ class GraphQLLimitUtility(IUtility):
     def check(cls, query: Any) -> None:
         if not isinstance(query, str) or len(query) > cls.MAXIMUM_TEXT:
             raise BadInputException("Send one query of a normal length")
-        words = [word for word in cls.TOKEN.findall(query) if word[0] not in "\"#"]
+        words = [word for word in cls.TOKEN.findall(query) if word[0] not in '"#']
         depth = brackets = deepest = total = aliases = fields = spreads = operations = 0
         for place, word in enumerate(words):
             if word in "()":

@@ -53,6 +53,14 @@ The [release workflow](../.github/workflows/release.yml) is manual and restricte
 - **promote** runs staging first and sends the same artifact to the production job after staging passes. Approve the environment only after checking smoke results, recovery and alert status.
 - **rollback-staging** and **rollback-production** check the host's configured stage before executing the previous installation. Database and object data stay intact. Keep the previous environment settings available separately for configuration rollback. While a host runs a release older than its database schema, the daily backup refuses to run. See [backup creation](backup.md#create).
 
+Before rollout, configure the [TLS proxy](../deploy/nginx.conf) to emit one
+`Strict-Transport-Security: max-age=31536000; includeSubDomains` header on
+every HTTPS response, including errors. Confirm all subordinate hosts support
+HTTPS before enabling this policy. Preserve `Cache-Control: no-store` on
+authenticated readiness responses. The release check requires this directive
+on both paths and the configured HSTS value on HTTPS. Install the proxy
+configuration first so a missing header does not trigger rollback.
+
 The workflow verifies the expected manifest digest, checks both environment files before any migration, runs a dependency preflight, then swaps the current symlink and restarts the service. It checks the running stage and digest on loopback and through the configured ingress, and confirms the systemd service is active. Only a `/ready` request authenticated with the metrics bearer token receives the `X-Lattice-Stage` and `X-Lattice-Release` headers. Direct `main:app` and the service factory enforce the same production policy. Managed release verification requires the installed digest marker. A failed restart, readiness check or staging smoke test restores the prior symlink and restarts it. For an initial installation with no prior version, failure stops the service. A single-host restart briefly interrupts traffic. Drain one host at a time for a multi-host rollout. If a deployment process is killed mid-switch, inspect both links and the service status before resuming.
 
 To validate a bundle without touching any service, start in the release checkout with a new temporary directory.
