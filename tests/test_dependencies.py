@@ -17,6 +17,7 @@ from dependencies.utility import UtilityDependency
 from orchestrator.api.v1.upload import UploadOrchestrator
 from services.upload import UploadService
 from utilities.cache.redis import RedisUtility
+from utilities.hmac import DeviceHMAC
 from utilities.security.blacklist import BlacklistUtility
 from utilities.security.jwt import JWTUtility
 
@@ -105,7 +106,11 @@ async def test_redis_dependency_is_shared_across_requests_and_closed_by_lifespan
         httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
             base_url="http://test",
-            headers={"X-Reference-ID": "counter-test", "authorization": f"Bearer {token}"},
+            headers={
+                "X-Device-Fingerprint": DeviceHMAC.from_env().issue(),
+                "X-Reference-ID": "counter-test",
+                "authorization": f"Bearer {token}",
+            },
         ) as client,
     ):
         assert (await client.get("/counter")).json() == 1

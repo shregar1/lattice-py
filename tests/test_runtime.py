@@ -19,6 +19,7 @@ from middlewares.auth.jwt import JWTAuthenticationMiddleware
 from models.blacklist import Blacklist
 from repositories.blacklist import BlacklistRepository
 from utilities.document.scanner import DocumentScanner, ScanUnavailable
+from utilities.hmac import DeviceHMAC
 from utilities.security.blacklist import BlacklistUtility
 
 
@@ -42,7 +43,7 @@ async def running(app, root_path=""):
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(
-            headers={"X-Reference-ID": "test"},
+            headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"},
             transport=httpx.ASGITransport(app=app, root_path=root_path),
             base_url=f"http://test{root_path}/",
         ) as client,

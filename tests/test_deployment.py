@@ -9,6 +9,7 @@ from configurations.runtime import Settings
 from deploy import release
 from scripts import verify_release
 from scripts.verify_release import production_settings, staging_url, storage_roundtrip
+from utilities.hmac import DeviceHMAC
 
 
 def candidate(root: Path, name: str):
@@ -222,7 +223,7 @@ async def test_ready_exposes_boot_identity_only_to_authorized_checks(monkeypatch
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(
-            headers={"X-Reference-ID": "test"},
+            headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"},
             transport=httpx.ASGITransport(app=app),
             base_url="http://localhost",
         ) as client,

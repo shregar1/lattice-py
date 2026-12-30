@@ -9,6 +9,8 @@ scrape_configs:
     scheme: https
     metrics_path: /metrics
     http_headers:
+      X-Device-Fingerprint:
+        files: ["/run/secrets/lattice_device_fingerprint"]
       X-Reference-ID:
         values: ["prometheus-lattice"]
     authorization:

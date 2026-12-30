@@ -12,12 +12,33 @@ in `X-Transaction-ID` and `X-Transaction-URN`. Both `X-Reference-ID` and
 `X-Reference-URN` echo the validated client reference. Rejected references
 produce empty reference headers.
 
-The optional `Idempotency-Key` and `X-Device-Fingerprint` remain available in
-request state. Logs contain process-specific keyed digests of these fields.
-Digests rotate at worker restart. Use the transaction URN or reference ID for
-cross-worker tracing. Avoid copying either raw value into a reference ID. Use opaque identifiers of up to 255 characters from
-`A-Z a-z 0-9 : . _ ~ + / = -` without spaces. Keep credentials and personal
-data out of these fields. Only `Idempotency-Key` is recognized for retries.
+Send exactly one `X-Device-Fingerprint` on every HTTP request, including health
+checks and login. Use a server-issued `v1.<32 lowercase hex ID>.<64 lowercase hex HMAC>`.
+This credential can be reused until key rotation. It proves issuance only.
+It cannot attest physical hardware or replace user authentication.
+
+For local testing, set the following in the server shell before startup.
+Provision each client separately and share only its issued credential.
+
+```sh
+export LATTICE_DEVICE_HMAC_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+device="$(.venv/bin/python -m utilities.hmac)"
+```
+
+Production requires a private 32-byte signing key encoded as 64 hex characters.
+Keep it stable across workers and separate from other apps. Without configuration,
+development uses a process-local key unsuitable for separate clients.
+Set `LATTICE_DEVICE_FINGERPRINT` for the MCP client and mount a separately issued
+credential at `/run/secrets/lattice_device_fingerprint` for Prometheus.
+
+`request.state.request_context` starts as `PreRequestContext`. After authentication,
+`PostRequestContext` adds trusted user fields. IDs unavailable to service accounts
+can be null. Both DTOs and logs use worker-specific `hmac-…` digests for the device
+ID and optional retry key. These digests cannot be used as device credentials.
+Use the transaction URN for tracing. Keep secrets out of reference IDs.
+
+Only `Idempotency-Key` is recognized for retries. This optional header accepts
+1–255 characters from `A-Z a-z 0-9 : . _ ~ + / = -` without spaces.
 
 For `POST /api/v1/admin/document/{urn}/upload`, the same tenant and owner
 can retry the same key, document URN, normalized filename and file bytes for
@@ -42,7 +63,7 @@ make simulate
 make run
 ```
 
-Configure your browser to send `X-Reference-ID` on loopback requests for both the docs and the schema. Open [the development API docs](http://127.0.0.1:8000/docs). `main:app` loads `.env` and builds the server with `application.create_app()`. The `lattice-api` command also runs it. With no service URLs or bucket configured, the development app writes a UUID-named `.bin` object and a `.json` metadata record under `LOCAL_DOCUMENT_DIR`. Signing keys left empty in development are random for each app instance.
+Configure your browser to send `X-Reference-ID` and the issued `X-Device-Fingerprint` on loopback requests for both the docs and the schema. Open [the development API docs](http://127.0.0.1:8000/docs). `main:app` loads `.env` and builds the server with `application.create_app()`. The `lattice-api` command also runs it. With no service URLs or bucket configured, the development app writes a UUID-named `.bin` object and a `.json` metadata record under `LOCAL_DOCUMENT_DIR`. Signing keys left empty in development are random for each app instance.
 
 `make simulate` runs the API in memory with a temporary directory, its own signing keys and no remote services. It verifies missing credentials, a successful upload and a duplicate. The installed command is `lattice-simulate --strict`. Strict mode fails on errors, an empty suite or a missing API journey.
 

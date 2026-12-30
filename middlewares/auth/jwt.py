@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from typing import Any
 
 import jwt
+from pydantic import ValidationError
 from starlette.requests import HTTPConnection
 from starlette.types import Message, Receive, Scope, Send
 
@@ -11,7 +12,9 @@ from constants.exception import ExceptionKey
 from constants.http import HTTPMethod, HTTPStatus
 from constants.middleware.websocket import WebSocketLimit
 from dtos.middleware.api import APIDTO
+from dtos.middleware.request_context import PostRequestContext
 from middlewares.abstraction import IMiddleware
+from startup import logger
 from utilities.request.client import route_path
 from utilities.request.context import set_request_context
 from utilities.request.response import error_response
@@ -59,7 +62,15 @@ class JWTAuthenticationMiddleware(IMiddleware):
         if request.method == HTTPMethod.OPTIONS or self._is_public(request):
             return await call_next(request)
         refusal = self._authenticate(request)
-        return refusal if refusal is not None else await call_next(request)
+        if refusal is not None:
+            return refusal
+        post = getattr(request.state, "post_context", None)
+        if post is None:
+            return await call_next(request)
+        with logger.contextualize(
+            user_id=post.user_id, user_urn=post.user_urn, user_type_id=post.user_type_id
+        ):
+            return await call_next(request)
 
     def _is_public(self, connection: HTTPConnection) -> bool:
         path = route_path(connection.scope)
@@ -87,6 +98,29 @@ class JWTAuthenticationMiddleware(IMiddleware):
             claims = self.jwt_utility.decode_access_token(token.strip())
         except jwt.InvalidTokenError:
             return self._reject("The access token is invalid or has expired")
+        pre = getattr(connection.state, "pre_context", None)
+        if pre is not None:
+            try:
+                post = PostRequestContext.authenticated(
+                    pre,
+                    user_id=claims.get("user_id"),
+                    user_urn=claims["sub"],
+                    user_type_id=claims.get("user_type_id"),
+                    user_type_code=claims.get("user_type_code") or None,
+                    tenant_urn=claims.get("tenant_urn"),
+                )
+            except ValidationError:
+                return self._reject("Invalid user context")
+            connection.state.post_context = connection.state.request_context = post
+            connection.state.user_id = post.user_id
+            connection.state.user_type_id = post.user_type_id
+            set_request_context(
+                post_context=post,
+                request_context=post,
+                user_id=post.user_id,
+                user_type_id=post.user_type_id,
+                user_type_code=post.user_type_code,
+            )
         connection.state.claims = claims
         connection.state.user_urn = claims["sub"]
         connection.state.tenant_urn = claims.get("tenant_urn")

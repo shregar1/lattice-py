@@ -8,6 +8,7 @@ import pytest
 from application import create_app
 from configurations.runtime import Settings
 from scripts import timer_metrics
+from utilities.hmac import DeviceHMAC
 
 
 @pytest.mark.asyncio
@@ -22,7 +23,9 @@ async def test_only_completed_readiness_checks_advance_heartbeat(tmp_path, monke
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(
-            headers={"X-Reference-ID": "test"}, transport=httpx.ASGITransport(app=app), base_url="http://test"
+            headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"},
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
         ) as client,
     ):
 

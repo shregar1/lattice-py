@@ -16,6 +16,7 @@ from constants.api.definition import APIDefinition
 from migrations import migrate
 from models.document import Document
 from tests.test_upload import Storage
+from utilities.hmac import DeviceHMAC
 
 URL = os.getenv("LATTICE_TEST_DATABASE_URL")
 
@@ -44,7 +45,11 @@ async def test_concurrent_uploads_commit_one_document(keyed):
         httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
             base_url="http://test",
-            headers={"X-Reference-ID": "test", "authorization": f"Bearer {token}"},
+            headers={
+                "X-Device-Fingerprint": DeviceHMAC.from_env().issue(),
+                "X-Reference-ID": "test",
+                "authorization": f"Bearer {token}",
+            },
         ) as client,
     ):
         await migrate(db)
@@ -97,7 +102,9 @@ async def test_real_commit_with_missing_acknowledgement_preserves_object(monkeyp
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(
-            headers={"X-Reference-ID": "test"}, transport=httpx.ASGITransport(app=app), base_url="http://test"
+            headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"},
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
         ) as client,
     ):
         await migrate(db)

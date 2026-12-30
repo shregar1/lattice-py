@@ -11,6 +11,7 @@ from starlette.exceptions import StarletteDeprecationWarning
 from constants.http.header import HTTPHeader
 from constants.http.method import HTTPMethod
 from dtos.middleware import APIDTO
+from utilities.hmac import DeviceHMAC
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore", StarletteDeprecationWarning)
@@ -25,6 +26,7 @@ class SimulationClient:
     READ_METHODS: Final[tuple[str, ...]] = (HTTPMethod.GET, HTTPMethod.HEAD, HTTPMethod.OPTIONS)
 
     def __init__(self, app: FastAPI) -> None:
+        self._device = DeviceHMAC.from_env().issue()
         self._sockets = TestClient(app, base_url=self.BASE_URL, client=self.CALLER)
         self._http = AsyncClient(
             transport=ASGITransport(app=app, client=self.CALLER),
@@ -96,6 +98,7 @@ class SimulationClient:
     def _headers(self, api: APIDTO, headers: Mapping[str, str]) -> dict[str, str]:
         generated = {
             HTTPHeader.X_REFERENCE_ID: str(uuid4()),
+            HTTPHeader.X_DEVICE_FINGERPRINT: self._device,
         }
         if api.method not in self.READ_METHODS:
             generated[HTTPHeader.IDEMPOTENCY_KEY] = str(uuid4())

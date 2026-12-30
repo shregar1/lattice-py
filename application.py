@@ -50,6 +50,7 @@ from utilities.database.mongo import MongoDatabaseUtility
 from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.document.claims import UploadClaims
 from utilities.document.scanner import DocumentScanner
+from utilities.hmac import DeviceHMAC
 from utilities.request.client import trusted_proxies
 from utilities.request.response import (
     handle_database_error,
@@ -73,6 +74,7 @@ def create_app(
     settings = settings or Settings.from_env()
     trusted_proxies()  # Reject invalid network settings before accepting requests.
     production = settings.environment == "production"
+    device_signer = DeviceHMAC.from_env(production=production)
     jwt = JWTUtility(
         secret=settings.jwt_secret,
         refresh_secret=settings.refresh_secret,
@@ -191,7 +193,7 @@ def create_app(
     app.add_middleware(ExceptionMiddleware)
     app.add_middleware(MonitoringMiddleware, token=settings.metrics_token)
     app.add_middleware(TransactionLogMiddleware, writer=transactions)
-    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(RequestContextMiddleware, signer=device_signer)
     app.add_middleware(SecurityHeadersMiddleware)
 
     schema = app.openapi

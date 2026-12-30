@@ -16,6 +16,7 @@ from repositories.upload import UploadRepository
 from scripts.bind_storage import provision
 from tests.test_database_integration import sample
 from utilities.database.postgres import PostgresDatabaseUtility
+from utilities.hmac import DeviceHMAC
 from utilities.storage.binding import StorageMismatch, bind_storage, require_binding, storage_identity
 from utilities.storage.s3 import S3StorageUtility
 
@@ -109,7 +110,9 @@ async def test_wrong_bucket_rejects_http_upload_even_without_readiness_probe(mon
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(
-            headers={"X-Reference-ID": "test"}, transport=httpx.ASGITransport(app=app), base_url="http://test"
+            headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"},
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
         ) as client,
     ):
         db = app.state.database

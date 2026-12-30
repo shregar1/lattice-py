@@ -9,6 +9,7 @@ from constants.api.definition import APIS, APIDefinition
 from constants.api.size import DOCUMENT_MAX_BYTES
 from dtos.response.envelope import Envelope
 from scripts.simulation import __main__ as simulation
+from utilities.hmac import DeviceHMAC
 
 
 class Storage:
@@ -34,7 +35,9 @@ def _url():
 @pytest.fixture
 def client(tmp_path):
     app = create_app(Settings(local_directory=tmp_path), storage=Storage())
-    with TestClient(app, headers={"X-Reference-ID": "test"}) as client:
+    with TestClient(
+        app, headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"}
+    ) as client:
         token = app.state.jwt.create_access_token("admin", user_type_code="ADMIN")
         client.headers.update({"authorization": f"Bearer {token}"})
         yield client
@@ -167,7 +170,14 @@ def test_keyed_retry_survives_restart(client, tmp_path):
     assert first.headers["Idempotency-Replayed"] == "false"
     storage = client.app.state.storage
     app = create_app(Settings(local_directory=tmp_path), storage=storage)
-    with TestClient(app, headers={"X-Reference-ID": "second", **headers}) as retry:
+    with TestClient(
+        app,
+        headers={
+            "X-Device-Fingerprint": DeviceHMAC.from_env().issue(),
+            "X-Reference-ID": "second",
+            **headers,
+        },
+    ) as retry:
         token = app.state.jwt.create_access_token("admin", user_type_code="ADMIN")
         retry.headers.update({"authorization": f"Bearer {token}"})
         second = retry.post(url, files=files)

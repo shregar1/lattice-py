@@ -14,6 +14,7 @@ from dtos.request.document.upload import UploadDocumentRequestDTO
 from exceptions.http import ConflictException
 from services.upload import UploadService
 from tests.test_upload import Storage, _url
+from utilities.hmac import DeviceHMAC
 from utilities.request.context import clear_request_context, set_request_context
 
 
@@ -100,7 +101,9 @@ def test_failure_does_not_return_provider_details(tmp_path):
     storage.upload_bytes.side_effect = OSError("private storage details")
     app = create_app(Settings(local_directory=tmp_path), storage=storage, records=records)
     token = app.state.jwt.create_access_token("admin", user_type_code="ADMIN")
-    with TestClient(app, headers={"X-Reference-ID": "test"}) as client:
+    with TestClient(
+        app, headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"}
+    ) as client:
         response = client.post(
             _url(), files={"file": ("file.txt", b"hello")}, headers={"authorization": f"Bearer {token}"}
         )

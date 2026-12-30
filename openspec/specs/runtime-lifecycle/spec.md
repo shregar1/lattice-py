@@ -96,8 +96,8 @@ Every HTTP API request SHALL carry exactly one valid X-Reference-ID. Service log
 - **THEN** request state, downstream layers, logs and response headers share the client reference while the server generates its own transaction URN
 
 #### Scenario: Correlation metadata
-- **WHEN** a client supplies Idempotency-Key or X-Device-Fingerprint
-- **THEN** each supplied value reaches request state and logs and X-Idempotency-Key is ignored
+- **WHEN** a client supplies a verified X-Device-Fingerprint and optionally Idempotency-Key
+- **THEN** state retains the verified device ID and optional retry key, logs use keyed digests, and X-Idempotency-Key is ignored
 
 #### Scenario: Response headers
 - **WHEN** a request succeeds or fails
@@ -114,3 +114,14 @@ Coalesce concurrent scanning, check tenant isolation and expiry, and automate lo
 #### Scenario: Separate callers
 - **WHEN** two identities present the same idempotency key
 - **THEN** neither identity receives the other identity's replay
+
+### Requirement: Signed HTTP device context
+The request middleware SHALL verify exactly one X-Device-Fingerprint and retain matching request and reference identifiers before and after authentication.
+
+#### Scenario: Untrusted device
+- **WHEN** a fingerprint is missing, duplicated, malformed or incorrectly signed
+- **THEN** return HTTP 400 before dispatch without logging the supplied value
+
+#### Scenario: Authenticated device
+- **WHEN** a verified request authenticates without an idempotency key
+- **THEN** post-validation context carries the verified identity and preserves the original correlation fields

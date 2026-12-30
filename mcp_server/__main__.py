@@ -17,6 +17,7 @@ def from_environment() -> MCPServer:
     env = EnvUtility()
     setting = MCPSettingDTO.build(
         agent=env.require(MCPSetting.AGENT),
+        device_fingerprint=env.get("LATTICE_DEVICE_FINGERPRINT"),
         agent_key=env.require(MCPSetting.AGENT_KEY),
         mcp_key=env.require(MCPSetting.MCP_KEY),
         public_url=env.require(MCPSetting.PUBLIC_URL),

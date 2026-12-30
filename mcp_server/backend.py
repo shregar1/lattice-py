@@ -66,6 +66,8 @@ class Backend(ABC):
             HTTPHeader.X_MCP_KEY: self.setting.mcp_key,
             **headers,
         }
+        if self.setting.device_fingerprint:
+            sent[HTTPHeader.X_DEVICE_FINGERPRINT] = self.setting.device_fingerprint
         if method != HTTPMethod.GET:
             sent[HTTPHeader.IDEMPOTENCY_KEY] = str(uuid4())
         try:

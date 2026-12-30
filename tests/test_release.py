@@ -15,6 +15,7 @@ from constants.api.definition import APIDefinition
 from dtos.configuration.auth.agent import AgentConfigurationDTO
 from exceptions.http import BadInputException
 from utilities.document.scanner import DocumentScanner, ScanUnavailable
+from utilities.hmac import DeviceHMAC
 from utilities.security.jwt import JWTUtility
 from utilities.security.key import KeyUtility
 from utilities.storage.s3 import S3StorageUtility
@@ -82,7 +83,9 @@ async def test_s3_probe_single_flight_after_timeouts():
 def test_metrics_are_private_and_aggregate(tmp_path):
     token = secrets.token_urlsafe(40)
     app = create_app(Settings(local_directory=tmp_path, metrics_token=token))
-    with TestClient(app, headers={"X-Reference-ID": "test"}) as client:
+    with TestClient(
+        app, headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"}
+    ) as client:
         assert client.get("/health").status_code == 200
         assert client.get("/metrics").status_code == 401
         assert client.get("/metrics", headers=auth(app)).status_code == 401
@@ -125,7 +128,9 @@ def test_no_unscanned_writes(tmp_path):
     app.state.scanner = AsyncMock()
     app.state.scanner.ready.return_value = False
     app.state.scanner.scan.side_effect = [ScanUnavailable("offline"), BadInputException("blocked")]
-    with TestClient(app, headers={"X-Reference-ID": "test"}) as client:
+    with TestClient(
+        app, headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"}
+    ) as client:
         assert client.get("/ready").status_code == 503
         for status in (503, 400):
             result = client.post(
@@ -157,7 +162,9 @@ def test_optional_metadata_enforces_owner_tenant_and_agent(tmp_path, monkeypatch
         "middlewares.access.agent.AgentConfiguration.get_instance", lambda: SimpleNamespace(config=config)
     )
     app = create_app(Settings(local_directory=tmp_path, document_read=True))
-    with TestClient(app, headers={"X-Reference-ID": "test"}) as client:
+    with TestClient(
+        app, headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"}
+    ) as client:
         owner = auth(app, tenant_urn="t")
         upload = APIDefinition.DOCUMENT_UPLOAD.url.format(urn=uuid4())
         url = upload.removesuffix("/upload")

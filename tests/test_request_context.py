@@ -9,6 +9,7 @@ from abstractions.service import ServiceLayer
 from application import create_app
 from configurations.runtime import Settings
 from startup import logger
+from utilities.hmac import DeviceHMAC
 from utilities.log_identity import log_identity
 from utilities.request.context import get_request_context
 
@@ -42,7 +43,10 @@ def test_required_reference_and_error_headers(tmp_path):
             )
             assert response.status_code == 400
             assert_headers(response, "ref")
-        response = client.get("/private", headers={"X-Reference-ID": "ref"})
+        response = client.get(
+            "/private",
+            headers={"X-Reference-ID": "ref", "X-Device-Fingerprint": DeviceHMAC.from_env().issue()},
+        )
         assert response.status_code == 401
         assert_headers(response, "ref")
 
@@ -68,6 +72,7 @@ class ProbeService(ServiceLayer):
 async def test_concurrent_state_and_log_context(tmp_path):
     app = create_app(Settings(local_directory=tmp_path))
     service = ProbeService()
+    proofs = [DeviceHMAC.from_env().issue() for _ in range(2)]
 
     @app.get("/context-probe")
     async def probe(request: Request):
@@ -89,14 +94,19 @@ async def test_concurrent_state_and_log_context(tmp_path):
         ):
             results = await asyncio.gather(
                 client.get(
-                    "/context-probe", headers={"X-Reference-ID": "ref-0", "X-Idempotency-Key": "ignored"}
+                    "/context-probe",
+                    headers={
+                        "X-Reference-ID": "ref-0",
+                        "X-Device-Fingerprint": proofs[0],
+                        "X-Idempotency-Key": "ignored",
+                    },
                 ),
                 client.get(
                     "/context-probe",
                     headers={
                         "X-Reference-ID": "ref-1",
                         "Idempotency-Key": "retry",
-                        "X-Device-Fingerprint": "dev",
+                        "X-Device-Fingerprint": proofs[1],
                     },
                 ),
             )
@@ -105,7 +115,7 @@ async def test_concurrent_state_and_log_context(tmp_path):
             assert response.status_code == 200
             assert_headers(response, ref)
             urn = response.headers["x-transaction-id"]
-            key, device = ("retry", "dev") if i else (None, None)
+            key, device = "retry" if i else None, proofs[i].split(".")[1]
             assert response.json() == [ref, ref, key, device, ref, key, device, urn, urn]
             (fields,) = [r["extra"] for r in records if r["extra"]["urn"] == urn]
             assert fields["reference_id"] == ref

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from application import create_app
 from configurations.runtime import Settings
 from constants.api.definition import APIDefinition
+from utilities.hmac import DeviceHMAC
 
 
 @pytest.mark.parametrize("seed", range(1, 101))
@@ -33,6 +34,7 @@ def test_retry_journey(tmp_path, seed):
                 files={"file": (name, content, "text/plain")},
                 headers={
                     "Authorization": auth,
+                    "X-Device-Fingerprint": DeviceHMAC.from_env().issue(),
                     "X-Reference-ID": f"ref-{rng.getrandbits(64)}",
                     "Idempotency-Key": retry_key,
                 },

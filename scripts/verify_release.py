@@ -26,11 +26,13 @@ from models.document import Document
 from scripts.release_identity import ReleaseIdentity, installed_digest
 from utilities.database.target import postgres_url
 from utilities.feature import FeatureUtility
+from utilities.hmac import DeviceHMAC
 from utilities.storage.s3 import S3StorageUtility
 
 
 async def add_reference(request: httpx.Request) -> None:
     request.headers.setdefault("X-Reference-ID", str(uuid4()))
+    request.headers.setdefault("X-Device-Fingerprint", DeviceHMAC.from_env().issue())
 
 
 def production_settings() -> Settings:
@@ -47,6 +49,7 @@ def production_settings() -> Settings:
         raise RuntimeError("Use a private bucket for documents")
     if os.getenv("LATTICE_STAGE") not in {"staging", "production"}:
         raise RuntimeError("Set LATTICE_STAGE to staging or production")
+    DeviceHMAC.from_env(production=True)
     return replace(settings, database_url=postgres_url(settings.database_url))
 
 

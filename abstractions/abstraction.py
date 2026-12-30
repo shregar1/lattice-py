@@ -28,6 +28,12 @@ class ILayer(ABC):
         self.user_agent = user_agent
 
     @property
+    def request_context(self):
+        from utilities.request.context import get_request_context
+
+        return get_request_context("request_context")
+
+    @property
     def reference_id(self) -> str | None:
         from utilities.request.context import get_request_context
 
@@ -54,17 +60,23 @@ class ILayer(ABC):
         from utilities.log_identity import log_identity
         from utilities.request.context import get_request_context
 
+        context = self.request_context
         return logger.bind(
             channel=type(self).__module__,
             urn=get_request_context("urn", self.urn),
             reference_id=self.reference_id,
             reference_urn=self.reference_urn,
-            idempotency_key=log_identity("idempotency_key", self.idempotency_key),
-            device_fingerprint=log_identity("device_fingerprint", self.device_fingerprint),
-            user_id=self.user_id,
-            user_urn=self.user_urn,
+            idempotency_key=context.idempotency_key
+            if context
+            else log_identity("idempotency_key", self.idempotency_key),
+            device_fingerprint=context.device_fingerprint
+            if context
+            else log_identity("device_fingerprint", self.device_fingerprint),
+            user_id=get_request_context("user_id", self.user_id),
+            user_urn=get_request_context("user_urn", self.user_urn),
+            user_type_id=get_request_context("user_type_id"),
             tenant_id=self.tenant_id,
-            tenant_urn=self.tenant_urn,
+            tenant_urn=get_request_context("tenant_urn", self.tenant_urn),
             api_name=self.api_name,
             ip_address=self.ip_address,
             user_agent=self.user_agent,

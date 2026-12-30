@@ -30,6 +30,7 @@ from mcp_server.auth import SignInProvider
 from mcp_server.backend import Backend, BackendUnavailable, ExternalLoginBackend, SignInRefused
 from mcp_server.server import MCPServer
 from mcp_server.tools import ToolCatalog
+from utilities.hmac import DeviceHMAC
 from utilities.security.key import KeyUtility
 
 
@@ -296,6 +297,8 @@ async def test_external_sign_in_and_read_only_tool_over_mcp(
         "created_at": "2026-01-01T00:00:00Z",
     }
     calls = []
+    proof = DeviceHMAC.from_env().issue()
+    monkeypatch.setenv("LATTICE_DEVICE_FINGERPRINT", proof)
     api = create_app(Settings(document_read=True, local_directory=tmp_path / "documents"))
     await api.state.records.record(
         urn=UUID(urn), owner="demo", **{k: v for k, v in metadata.items() if k != "urn"}
@@ -306,6 +309,7 @@ async def test_external_sign_in_and_read_only_tool_over_mcp(
     async def reply(request):
         calls.append(request.url)
         if request.url.host == "identity.test":
+            assert "x-device-fingerprint" not in request.headers
             assert request.method == "POST"
             assert json.loads(request.content) == {
                 "email": "user@example.org",
@@ -321,6 +325,7 @@ async def test_external_sign_in_and_read_only_tool_over_mcp(
                 },
             )
         assert request.method == "GET"
+        assert request.headers["x-device-fingerprint"] == proof
         assert str(request.url) == setting.backend_url + DOCUMENT_METADATA.url.format(urn=urn)
         assert request.headers["x-agent-key"] == setting.agent_key
         assert request.headers["x-mcp-key"] == setting.mcp_key

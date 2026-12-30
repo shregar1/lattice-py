@@ -1,12 +1,13 @@
 from typing import Annotated, Self
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, ConfigDict, field_validator
+from pydantic import AfterValidator, ConfigDict, Field, field_validator
 
 from constants.layer.agent import Agent
 from constants.mcp import MCP
 from dtos.mcp.abstraction import IMCPDTO
 from dtos.middleware.field import one_of
+from utilities.hmac import DEVICE_PATTERN
 from utilities.pydantic import IntegerField, SecretField, StringField, URLField
 
 
@@ -39,6 +40,7 @@ class MCPSettingDTO(IMCPDTO):
     agent: Annotated[str, one_of(Agent)] = StringField.output(
         description="Agent the server calls the backend as"
     )
+    device_fingerprint: str | None = Field(default=None, repr=False, exclude=True, pattern=DEVICE_PATTERN)
     agent_key: str = SecretField.output(min_length=40, description="Key of that agent")
     mcp_key: str = SecretField.output(
         min_length=40, description="Key of the MCP server. Not the same as the key of the agent."

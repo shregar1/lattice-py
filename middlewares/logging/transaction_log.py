@@ -54,7 +54,11 @@ class TransactionLogMiddleware:
                         "tenant_urn": state.get("tenant_urn"),
                     }
                 )
-            logger.info(
+            logger.bind(
+                user_id=state.get("user_id"),
+                user_urn=state.get("user_urn"),
+                user_type_id=state.get("user_type_id"),
+            ).info(
                 "transaction {} {} status={} elapsed_ms={:.2f} urn={}",
                 scope["method"],
                 route,
