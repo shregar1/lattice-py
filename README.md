@@ -12,8 +12,10 @@ in `X-Transaction-ID` and `X-Transaction-URN`. Both `X-Reference-ID` and
 `X-Reference-URN` echo the validated client reference. Rejected references
 produce empty reference headers.
 
-Optional `Idempotency-Key` and `X-Device-Fingerprint` values are logged for
-correlation. Use opaque identifiers of up to 255 characters from
+The optional `Idempotency-Key` and `X-Device-Fingerprint` remain available in
+request state. Logs contain process-specific keyed digests of these fields.
+Digests rotate at worker restart. Use the transaction URN or reference ID for
+cross-worker tracing. Avoid copying either raw value into a reference ID. Use opaque identifiers of up to 255 characters from
 `A-Z a-z 0-9 : . _ ~ + / = -` without spaces. Keep credentials and personal
 data out of these fields. Only `Idempotency-Key` is recognized for retries.
 
@@ -170,3 +172,24 @@ For a locking read followed by a write, use `async with db.transaction():` in th
 ## Optional document metadata and MCP
 
 Set `LATTICE_DOCUMENT_READ=true` to enable `GET /api/v1/admin/document/{urn}`. Only the signed-in admin who owns the document in the same tenant can read its metadata. The default remains upload-only. The optional `DOCUMENT_READER` agent can call this read operation through MCP and cannot upload or download files. See [MCP setup and the external sign-in contract](docs/mcp.md).
+
+### Retry protection and local adversarial checks
+
+For keyed uploads, the application claims the tenant, owner, document and key
+before file inspection or scanning. An overlapping attempt receives HTTP 409.
+The shared Redis lease lasts at most 180 seconds. Storage still checks the
+document under a separate lock before writing. Local development without
+Redis uses one guard per application. Redis coordination errors return 503.
+A committed upload remains replayable after a worker restart.
+
+Run `make adversarial` to execute the test suite, strict simulation and
+100 seeded upload retry journeys. Each seed uses temporary file storage.
+Set `LATTICE_TEST_DATABASE_URL` and `LATTICE_TEST_REDIS_URL` only to disposable
+test services to include integration tests. Pytest reports skipped cases when
+these are missing. To replay seed 42 run
+`.venv/bin/python -m pytest -q 'tests/adversarial_uploads.py::test_retry_journey[42]'`.
+
+Log correlation fields use keyed digests. The bundled pruning timer retains
+90 days of database transaction summaries. Staff audit retention is managed
+separately through `scripts.prune_logs --staff-days`. Configure retention for
+the system journal and any downstream log store independently.

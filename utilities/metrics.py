@@ -10,6 +10,7 @@ _COUNTERS = Counter(
     dict.fromkeys(
         (
             "upload_uncertain_commits",
+            "upload_claim_release_failures",
             "upload_cleanup_failures",
             "upload_concurrency_rejections",
             "blacklist_refresh_failures",

@@ -6,6 +6,7 @@ from constants.middleware import MiddlewareHeader
 from constants.request_headers import correlation_headers, parse_headers
 from middlewares.abstraction import IMiddleware
 from startup import logger
+from utilities.log_identity import log_identity
 from utilities.request.client import client_ip, route_path
 from utilities.request.context import clear_request_context, set_request_context
 from utilities.request.response import error_response
@@ -32,7 +33,13 @@ class RequestContextMiddleware(IMiddleware):
         try:
             for key, value in values.items():
                 setattr(request.state, key, value)
-            with logger.contextualize(urn=urn, reference_urn=reference, **fields):
+            with logger.contextualize(
+                urn=urn,
+                reference_id=reference,
+                reference_urn=reference,
+                idempotency_key=log_identity("idempotency_key", fields["idempotency_key"]),
+                device_fingerprint=log_identity("device_fingerprint", fields["device_fingerprint"]),
+            ):
                 if error:
                     logger.warning("Rejected request: {}", error)
                     response = error_response(400, "BAD_REQUEST", error)

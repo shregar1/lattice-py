@@ -14,6 +14,7 @@ from dtos.response.document.upload import UploadDocumentResponseDTO
 from exceptions.http import BadGatewayException, ConflictException, UnauthorizedException
 from repositories.upload import UploadRepository
 from services.abstraction import IService
+from utilities.document.claims import UploadClaims
 from utilities.document.scanner import DocumentScanner
 from utilities.document.uploads import read_document_bytes, safe_document_filename, verify_document_type
 from utilities.metrics import increment
@@ -56,6 +57,11 @@ async def get_scanner(request: Request) -> DocumentScanner | None:
     return request.app.state.scanner
 
 
+async def get_claims(request: Request) -> UploadClaims:
+    return request.app.state.upload_claims
+
+
+_CLAIMS = Depends(get_claims)
 _SCANNER = Depends(get_scanner)
 _STORAGE = Depends(get_storage)
 _RECORDS = Depends(get_records)
@@ -67,9 +73,11 @@ class UploadService(IService):
         storage: Storage = _STORAGE,
         records: Records = _RECORDS,
         scanner: DocumentScanner | None = _SCANNER,
+        claims: UploadClaims = _CLAIMS,
     ):
         super().__init__()
         self.scanner = None if scanner is _SCANNER else scanner
+        self.claims = UploadClaims() if claims is _CLAIMS else claims
         self.storage = storage
         self.records = records
 
@@ -77,14 +85,21 @@ class UploadService(IService):
         owner = get_request_context("user_urn")
         if not isinstance(owner, str) or not owner.strip() or len(owner) > 255:
             raise UnauthorizedException("Invalid identity")
-        name = safe_document_filename(request.file.filename)
-        data = await read_document_bytes(request.file)
-        content_type = await asyncio.to_thread(verify_document_type, data, name)
-        digest = await asyncio.to_thread(lambda: hashlib.sha256(data).hexdigest())
         replay_key = None
         if self.idempotency_key:
             scope = ["POST", str(request.urn), get_request_context("tenant_urn"), owner, self.idempotency_key]
             replay_key = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+        async with self.claims.hold(replay_key) if replay_key else nullcontext():
+            return await self._upload(request, owner, replay_key)
+
+    async def _upload(
+        self, request: UploadDocumentRequestDTO, owner: str, replay_key: str | None
+    ) -> UploadDocumentResponseDTO:
+        name = safe_document_filename(request.file.filename)
+        data = await read_document_bytes(request.file)
+        content_type = await asyncio.to_thread(verify_document_type, data, name)
+        digest = await asyncio.to_thread(lambda: hashlib.sha256(data).hexdigest())
+        if replay_key:
             previous = await self._previous(str(request.urn), replay_key, digest, name)
             if previous:
                 set_request_context(upload_replayed=True)

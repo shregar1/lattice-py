@@ -48,6 +48,7 @@ from services.upload import Records, Storage
 from utilities.cache.redis import RedisUtility, close_redis
 from utilities.database.mongo import MongoDatabaseUtility
 from utilities.database.postgres import PostgresDatabaseUtility
+from utilities.document.claims import UploadClaims
 from utilities.document.scanner import DocumentScanner
 from utilities.request.client import trusted_proxies
 from utilities.request.response import (
@@ -134,6 +135,7 @@ def create_app(
     )
     app.state.blacklist = blacklist
     app.state.last_readiness_check = 0
+    app.state.upload_claims = UploadClaims(rate_client, cache.prefix)
     app.state.scanner = DocumentScanner(settings.scanner_socket) if settings.scanner_socket else None
     app.state.database = db
     app.state.logs = logs

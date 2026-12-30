@@ -51,6 +51,7 @@ class ILayer(ABC):
 
     @property
     def logger(self) -> Any:
+        from utilities.log_identity import log_identity
         from utilities.request.context import get_request_context
 
         return logger.bind(
@@ -58,8 +59,8 @@ class ILayer(ABC):
             urn=get_request_context("urn", self.urn),
             reference_id=self.reference_id,
             reference_urn=self.reference_urn,
-            idempotency_key=self.idempotency_key,
-            device_fingerprint=self.device_fingerprint,
+            idempotency_key=log_identity("idempotency_key", self.idempotency_key),
+            device_fingerprint=log_identity("device_fingerprint", self.device_fingerprint),
             user_id=self.user_id,
             user_urn=self.user_urn,
             tenant_id=self.tenant_id,

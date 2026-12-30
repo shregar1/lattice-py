@@ -102,3 +102,15 @@ Every HTTP API request SHALL carry exactly one valid X-Reference-ID. Service log
 #### Scenario: Response headers
 - **WHEN** a request succeeds or fails
 - **THEN** X-Transaction-ID and X-Transaction-URN carry the server transaction ID and X-Reference-ID and X-Reference-URN carry the validated reference or an empty value
+
+### Requirement: Production safeguards
+The service SHALL protect sensitive correlation fields in logs and isolate replay by caller.
+Coalesce concurrent scanning, check tenant isolation and expiry, and automate local adversarial verification.
+
+#### Scenario: Request logging
+- **WHEN** a caller supplies a device fingerprint and idempotency key
+- **THEN** log records use keyed digests and the original request state is available to business logic
+
+#### Scenario: Separate callers
+- **WHEN** two identities present the same idempotency key
+- **THEN** neither identity receives the other identity's replay

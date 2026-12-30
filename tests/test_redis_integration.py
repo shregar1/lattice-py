@@ -104,3 +104,19 @@ async def test_mcp_workers_can_redeem_a_shared_code_exactly_once(redis_clients):
     assert refusal.error == "invalid_grant"
     assert (await second.load_access_token(token.access_token)).grant == grant
     assert await first.load_authorization_code(client, code) is None
+
+
+async def test_upload_claim_is_shared_across_workers_and_recovers(redis_clients):
+    from exceptions.http import ConflictException
+    from utilities.document.claims import UploadClaims
+
+    left, right = (UploadClaims(client) for client in redis_clients)
+    key = uuid4().hex
+    with pytest.raises(asyncio.CancelledError):
+        async with left.hold(key):
+            with pytest.raises(ConflictException):
+                async with right.hold(key):
+                    pytest.fail("duplicate entered scanner")
+            raise asyncio.CancelledError
+    async with right.hold(key):
+        pass

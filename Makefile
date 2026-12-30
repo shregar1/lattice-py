@@ -24,3 +24,9 @@ simulate:
 	$(PYTHON) -m scripts.simulation --strict
 
 check: lint format-check test simulate
+
+.PHONY: adversarial
+adversarial:
+	$(PYTHON) -m pytest -q -rs
+	$(PYTHON) -m scripts.simulation --strict
+	$(PYTHON) -m pytest -q tests/adversarial_uploads.py

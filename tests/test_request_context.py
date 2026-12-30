@@ -9,6 +9,7 @@ from abstractions.service import ServiceLayer
 from application import create_app
 from configurations.runtime import Settings
 from startup import logger
+from utilities.log_identity import log_identity
 from utilities.request.context import get_request_context
 
 
@@ -108,8 +109,8 @@ async def test_concurrent_state_and_log_context(tmp_path):
             assert response.json() == [ref, ref, key, device, ref, key, device, urn, urn]
             (fields,) = [r["extra"] for r in records if r["extra"]["urn"] == urn]
             assert fields["reference_id"] == ref
-            assert fields["idempotency_key"] == (key or "-")
-            assert fields["device_fingerprint"] == (device or "-")
+            assert fields["idempotency_key"] == log_identity("idempotency_key", key)
+            assert fields["device_fingerprint"] == log_identity("device_fingerprint", device)
         assert service.reference_id is None
     finally:
         logger.remove(sink)

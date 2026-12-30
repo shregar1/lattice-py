@@ -219,3 +219,65 @@ def test_keyed_upload_busy_and_failure(client, tmp_path, monkeypatch):
         assert first.result().status_code == 201
     assert send().headers["Idempotency-Replayed"] == "true"
     assert storage.writes == 1
+
+
+def test_tenant_and_expiry_isolation(client, tmp_path):
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    url = _url()
+
+    def send(tenant):
+        token = client.app.state.jwt.create_access_token("admin", user_type_code="ADMIN", tenant_urn=tenant)
+        return client.post(
+            url,
+            files={"file": ("a.txt", b"hello")},
+            headers={"authorization": f"Bearer {token}", "Idempotency-Key": "same-key"},
+        )
+
+    first = send("one")
+    assert first.status_code == 201
+    other = send("two")
+    assert other.status_code == 409
+    assert "Idempotency-Replayed" not in other.headers
+    assert send("one").headers["Idempotency-Replayed"] == "true"
+    (path,) = tmp_path.glob("*.json")
+    record = json.loads(path.read_text())
+    record["created_at"] = (datetime.now(UTC) - timedelta(hours=24)).isoformat()
+    path.write_text(json.dumps(record))
+    expired = send("one")
+    assert expired.status_code == 409
+    assert "Idempotency-Replayed" not in expired.headers
+
+
+def test_overlapping_requests_only_scan_once(client):
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from unittest.mock import AsyncMock
+
+    started, release = Event(), Event()
+    url = _url()
+
+    async def slow_scan(data):
+        started.set()
+        assert await asyncio.to_thread(release.wait, 10)
+
+    scanner = AsyncMock()
+    scanner.scan.side_effect = slow_scan
+    client.app.state.scanner = scanner
+
+    def send():
+        return client.post(url, files={"file": ("a.txt", b"hello")}, headers={"Idempotency-Key": "same"})
+
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(send)
+        try:
+            assert started.wait(5)
+            assert send().status_code == 409
+        finally:
+            release.set()
+        assert first.result().status_code == 201
+    assert send().headers["Idempotency-Replayed"] == "true"
+    scanner.scan.assert_awaited_once()
+    assert client.app.state.storage.writes == 1
