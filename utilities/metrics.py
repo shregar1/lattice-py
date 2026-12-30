@@ -1,4 +1,24 @@
-"""Per-worker counters with a bounded metric vocabulary and no request identifiers."""
+"""Per-worker counters with a bounded metric vocabulary and no request identifiers.
+
+Import increment, observe, exposition from utilities.metrics.
+
+Class:
+    None.
+
+Method:
+    increment(name, amount=1) (None): Increment metrics.
+    observe(status, elapsed) (None): Process observe.
+    exposition(state) (str): Return exposition.
+
+Var:
+    None.
+
+Example:
+    >>> from utilities.metrics import increment
+    >>> from inspect import signature
+    >>> 'name' in signature(increment).parameters
+    True
+"""
 
 from collections import Counter
 from datetime import UTC, datetime
@@ -37,11 +57,35 @@ _duration = 0.0
 
 
 def increment(name: str, amount: int = 1) -> None:
+    """Increment metrics.
+
+    Args:
+        name (str): Name that identifies the requested item.
+        amount (int): Amount.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     with _LOCK:
         _COUNTERS[name] += amount
 
 
 def observe(status: int, elapsed: float) -> None:
+    """Process observe.
+
+    Args:
+        status (int): Outcome or current state of the operation.
+        elapsed (float): Elapsed.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     global _duration
     with _LOCK:
         _COUNTERS[f"http_{status // 100}xx"] += 1
@@ -53,6 +97,17 @@ def observe(status: int, elapsed: float) -> None:
 
 
 def exposition(state: Any) -> str:
+    """Return exposition.
+
+    Args:
+        state (Any): Resources attached to the application instance.
+
+    Returns:
+        str: Exposition result.
+
+    Raises:
+        None.
+    """
     lines = []
     with _LOCK:
         for name, value in sorted(_COUNTERS.items()):

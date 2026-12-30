@@ -1,4 +1,20 @@
-"""Restrict deployment and recovery to one unambiguous PostgreSQL destination."""
+"""Restrict deployment and recovery to one unambiguous PostgreSQL destination.
+
+Import PostgresTarget, postgres_target, postgres_url from utilities.database.target.
+
+Class:
+    PostgresTarget: Define postgres target for target.
+
+Method:
+    postgres_target(url) (PostgresTarget): Compare host, port and database while allowing distinct runtime and migration roles.
+    postgres_url(url) (str): Explicitly pin TCP's default port so neither asyncpg nor libpq can inherit PGPORT.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
 
 import re
 from dataclasses import dataclass
@@ -12,12 +28,37 @@ from sqlalchemy.exc import ArgumentError
 
 @dataclass(frozen=True)
 class PostgresTarget:
+    """Define postgres target for target.
+
+    Attributes:
+        host (str): Host.
+        port (int): Port.
+        database (str): Database used by this operation.
+
+    Methods:
+        None.
+
+    Example:
+        None.
+    """
+
     host: str
     port: int
     database: str
 
 
 def _target(url: str) -> PostgresTarget:
+    """Return target.
+
+    Args:
+        url (str): Destination or resource address.
+
+    Returns:
+        PostgresTarget: Target result.
+
+    Raises:
+        ValueError: When not url or not url.isprintable() or '#' in url evaluates to true. An input value is invalid. When 'ssl' in query and 'sslmode' in query evaluates to true. When '%' in host evaluates to true. When not re.fullmatch('[a-z0-9._-]+', host) evaluates to true.
+    """
     if not url or not url.isprintable() or "#" in url:
         raise ValueError
     parsed = urlsplit(url)
@@ -79,7 +120,17 @@ def _target(url: str) -> PostgresTarget:
 
 
 def postgres_target(url: str) -> PostgresTarget:
-    """Compare host, port and database while allowing distinct runtime and migration roles."""
+    """Compare host, port and database while allowing distinct runtime and migration roles.
+
+    Args:
+        url (str): Destination or resource address.
+
+    Returns:
+        PostgresTarget: Postgres target result.
+
+    Raises:
+        ValueError: Specify one explicit PostgreSQL host and database, or a socket with port.
+    """
     try:
         return _target(url)
     except (ArgumentError, TypeError, ValueError, UnicodeError):
@@ -88,7 +139,17 @@ def postgres_target(url: str) -> PostgresTarget:
 
 
 def postgres_url(url: str) -> str:
-    """Explicitly pin TCP's default port so neither asyncpg nor libpq can inherit PGPORT."""
+    """Explicitly pin TCP's default port so neither asyncpg nor libpq can inherit PGPORT.
+
+    Args:
+        url (str): Destination or resource address.
+
+    Returns:
+        str: Postgres url result.
+
+    Raises:
+        None.
+    """
     target = postgres_target(url)
     parsed = make_url(url)
     if parsed.host and parsed.port is None:

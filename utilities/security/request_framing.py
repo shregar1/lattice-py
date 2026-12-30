@@ -1,3 +1,23 @@
+"""Provide reusable request framing operations.
+
+Import RequestFramingUtility from utilities.security.request_framing.
+
+Class:
+    RequestFramingUtility: Provide reusable request framing operations.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from utilities.security.request_framing import RequestFramingUtility
+    >>> from inspect import signature
+    >>> 'headers' in signature(RequestFramingUtility.problem).parameters
+    True
+"""
+
 from collections.abc import Iterable
 
 from utilities.security.abstraction import ISecurityUtility
@@ -7,8 +27,34 @@ from utilities.security.abstraction import ISecurityUtility
 # ways, part of it could be taken for the start of somebody else's request.
 class RequestFramingUtility(ISecurityUtility):
     # What is wrong with the headers of an HTTP/1 request, or None.
+    """Provide reusable request framing operations.
+
+    Attributes:
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        problem(headers) (str | None): Return problem for RequestFramingUtility.
+
+    Example:
+        >>> from utilities.security.request_framing import RequestFramingUtility
+        >>> from inspect import signature
+        >>> 'headers' in signature(RequestFramingUtility.problem).parameters
+        True
+    """
+
     @staticmethod
     def problem(headers: Iterable[tuple[bytes, bytes]]) -> str | None:
+        """Return problem for RequestFramingUtility.
+
+        Args:
+            headers (Iterable[tuple[bytes, bytes]]): Header values for the exchange.
+
+        Returns:
+            str | None: Problem result for RequestFramingUtility.
+
+        Raises:
+            None.
+        """
         lengths, encodings = [], []
         for name, value in headers:
             name = name.lower()
@@ -29,4 +75,15 @@ class RequestFramingUtility(ISecurityUtility):
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return "RequestFramingUtility"

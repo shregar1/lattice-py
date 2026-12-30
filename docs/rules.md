@@ -94,6 +94,133 @@ ILayer → ControllerLayer → IController → IAPIController → IV1Controller 
 ILayer → OrchestratorLayer → IOrchestrator → IAPIOrchestrator → IV1Orchestrator → UploadOrchestrator
 ```
 
+## Module-level docstrings in `__init__.py`
+
+Every `__init__.py` must start with a package docstring before any imports. Use this template in place of the file-level template.
+
+```python
+"""Module description.
+
+Longer description of what this module does and how to use it.
+
+File:
+    __init__.py: Exposes the package's public functions.
+    addition.py: Defines the add function.
+
+Example:
+    >>> from arithmetic import add
+    >>> add(1, 2)
+    3
+"""
+```
+
+- **File** lists each Python file directly in the package, including `__init__.py`, with a short description of its responsibility. Nested packages document their own files.
+- **Example** demonstrates the package's public interface using its actual import path and expected output. Write `None.` if the package exposes no usable example.
+- Replace placeholder descriptions and names. Update the file list and example when the package changes.
+
+## File-level docstrings
+
+Every Python file except `__init__.py` must begin with a module docstring as its first statement, before any imports. Start with a one-sentence description, then explain what the module does and how to use it. Keep the following section names and order.
+
+```python
+"""Add two integers.
+
+Use my_function for a single calculation or Adder for repeated calls.
+Omit the second argument to use DEFAULT_INCREMENT.
+
+Class:
+    Adder: Adds an increment to an integer.
+
+Method:
+    my_function(value, increment) (int): Return the sum of the two integers.
+
+Var:
+    DEFAULT_INCREMENT (int): Increment used when the caller omits it.
+
+Example:
+    >>> from mymodule import my_function
+    >>> my_function(1, 2)
+    3
+"""
+```
+
+- **Class** lists public classes and their responsibilities.
+- **Method** lists public module-level functions with their signatures, return types and purpose. Document methods belonging to a class in that class's docstring.
+- **Var** lists public module-level variables and constants with their types and meanings.
+- **Example** shows a minimal import and use of the module in Python doctest format with expected output.
+- Use the actual module path and public names. Write `None.` under any section that does not apply. Update the docstring whenever the module's public interface changes.
+
+## Class-level docstrings
+
+Every Python class must have a docstring as its first statement. Start with a one-sentence summary. Add a longer paragraph only when it helps explain the class's purpose, constraints or behavior. Keep the following sections in order.
+
+```python
+class MyClass:
+    """Short description.
+
+    Longer description if needed.
+
+    Attributes:
+        attr1 (int): First value supplied at construction.
+        attr2 (int): Second value supplied at construction.
+
+    Methods:
+        total() (int): Return the sum of both values.
+
+    Example:
+        >>> obj = MyClass(1, 2)
+        >>> obj.attr1
+        1
+        >>> obj.total()
+        3
+    """
+```
+
+- **Attributes** lists public attributes with their types and meanings.
+- **Methods** lists public methods with their signatures, return types in parentheses and a short description of each operation. Omit `self` and `cls` from signatures.
+- **Example** shows a minimal, reproducible use of the class with expected output in Python doctest format.
+- Write `None.` under a section that does not apply. Replace placeholders and keep the docstring aligned with the public interface.
+
+## Function and method docstrings
+
+Use the following template for functions and methods, including `__init__`. Document constructor parameters on `__init__`. Its return type is `None`.
+
+```python
+def example(param1, param2):
+    """Short description.
+
+    Args:
+        param1 (type): Description of param1.
+        param2 (type): Description of param2.
+
+    Returns:
+        type: Description of return value.
+
+    Raises:
+        ExceptionType: When this can happen.
+    """
+```
+
+- **Args** lists parameter names, types and purposes, including injected dependencies. Omit `self` and `cls`.
+- **Returns** describes the return type and value.
+- **Raises** lists each expected exception and its trigger.
+- Write `None.` under a section that does not apply.
+
+## Docstring validation
+
+Run `make check-docstrings` from the repository root. The same check runs in `make check`. It reads tracked and new Python sources, including tests, and reports locations for malformed sections, stale package file lists, missing public classes or methods, and mismatched argument names.
+
+The [documentation DTOs](../dtos/docstrings/) use the existing DTO dependency and factory. Resolve the appropriate schema and call `from_docstring` with the raw or cleaned Python docstring. A section containing `None.` becomes an empty mapping for inventories or `None` for an absent example or return value.
+
+| Source | DTO | Ordered headings |
+|---|---|---|
+| Package initializer | `ModuleDocstringDTO` | File, Example |
+| Other Python file | `FileDocstringDTO` | Class, Method, Var, Example |
+| Class | `ClassDocstringDTO` | Attributes, Methods, Example |
+| Function or method | `MethodDocstringDTO` | Args, Returns, Raises |
+
+Review the meaning of descriptions and run relevant examples separately. The static checker does not execute examples or infer the complete set of exceptions raised by other layers.
+
 ## Python import order
 
 Use three groups separated by exactly one blank line. Omit empty groups. Sort module paths lexicographically within each group, and sort imported names lexicographically within a statement. Keep aliases attached to their original names.
@@ -124,6 +251,17 @@ Keep a module docstring first and any required `__future__` imports immediately 
 - Keep DTOs specific to their boundary. Validate request data before orchestration and map service results into public response types. Use explicit conversions when a boundary changes ownership or meaning. Do not expose password hashes, bearer credentials, signing material or internal record data in responses.
 - Keep persistent identity separate from request correlation. Use UUID URNs for record identity, preserve creation timestamps, update modification timestamps, and support deletion and metadata according to the schema. Apply migrations to existing data and test both new and upgraded stores.
 - Enforce tenant scope and ownership for reads and writes. Keep atomic changes together. If a write fails, roll back or leave a recoverable state. Release owned resources in a context manager or `finally`. Translate exceptions only at a boundary that can add context or recover.
+
+### Middleware, DTOs, utilities and exceptions
+
+- Inject models into repositories through `ModelDependency` and `ModelFactory`. Inject repositories into services through `RepositoryDependency` and `RepositoryFactory`. Supply one or more services to an orchestrator through `ServiceDependency` and `ServiceFactory`. Supply the orchestrator to its controller through `OrchestratorDependency` and `OrchestratorFactory`.
+
+- The application obtains its ordered middleware stack from `MiddlewareFactory`. Resolve each middleware through `MiddlewareDependency` and the factory registry. Keep registration order and constructor wiring together in the factory. Establish request context before access checks and unwind the stack in reverse order on success and rejection.
+- Inject every service used by middleware through `ServiceDependency`, which resolves it through `ServiceFactory`. Apply the same rule to each service used by an orchestrator. Middleware may reach repositories only through services. Never instantiate a service inside middleware or pass it a repository.
+- Every layer that constructs a DTO must obtain its type through `DTODependency` and `DTOFactory`. This includes middleware contexts, API declarations, request schemas, controller inputs, orchestrator results, service commands, repository records and response envelopes. Keep request types visible to FastAPI and validate bodies before dispatch. Pass existing typed values through unchanged where appropriate. Cache type resolution only. Create a fresh DTO for each payload.
+- Orchestrators, services, middleware, repositories, controllers and other utilities may consume utilities. Resolve each through `UtilityDependency` and `UtilityFactory`. Keep dependency graphs acyclic. Do not use utilities to bypass authorization, service orchestration or repository boundaries. Share budgets within the owning application. Keep caller-specific state within its request.
+- Obtain a fresh application or HTTP exception from `ExceptionFactory` through the exception dependency wherever a layer raises one. Raise the returned exception at the failure site. Services, repositories, orchestrators and utilities raise application errors. Controllers translate these into safe HTTP errors. Middleware may reject a request directly at the transport boundary. Preserve retry headers and chain the original cause unless suppressing sensitive details. Never reuse exception instances or expose raw exception messages.
+- Test the effective middleware order, service identity, DTO and utility overrides, exception translation and cleanup on rejected requests. Verify factory and dependency events under the request URN. Stack construction and application resource setup belong to startup.
 
 ## Request context and logging
 
@@ -296,7 +434,7 @@ constants/api/content_type.py  # Declare APIContentType
 constants/api/definition/__init__.py  # Export IDefinitionAPIConstant
 constants/api/definition/abstraction.py  # Define IDefinitionAPIConstant from IAPIConstant
 constants/api/definition/document.py  # Declare DocumentAPI
-constants/api/definition/metadata.py  # Declare MetadataRequestDTO
+constants/api/definition/metadata.py  # Define DOCUMENT_READ_ENV, DOCUMENT_METADATA
 constants/api/definition/responses.py  # Declare APIResponses
 constants/api/description/__init__.py  # Export IDescriptionAPIConstant
 constants/api/description/abstraction.py  # Define IDescriptionAPIConstant from IAPIConstant
@@ -422,13 +560,15 @@ decorators/timer.py  # Implement TimerDecorator
 </details>
 
 <details>
-<summary>dependencies (10)</summary>
+<summary>dependencies (12)</summary>
 
 ```text
-dependencies/__init__.py  # Export IDependency
+dependencies/__init__.py  # Expose dependencies package API
 dependencies/abstraction.py  # Define IDependency from DependencyLayer
 dependencies/agent.py  # Resolve AgentDependency
 dependencies/configuration.py  # Resolve ConfigurationDependency
+dependencies/dto.py  # Resolve DTODependency
+dependencies/exception.py  # Resolve ExceptionDependency
 dependencies/middleware.py  # Resolve MiddlewareDependency
 dependencies/model.py  # Resolve ModelDependency
 dependencies/orchestrator.py  # Resolve OrchestratorDependency
@@ -481,7 +621,7 @@ docs/rules.md  # Architecture, coding rules and package map
 </details>
 
 <details>
-<summary>dtos (78)</summary>
+<summary>dtos (85)</summary>
 
 ```text
 dtos/__init__.py  # Export IDTO
@@ -499,6 +639,12 @@ dtos/configuration/notification/__init__.py  # Export INotificationConfiguration
 dtos/configuration/notification/abstraction.py  # Define INotificationConfigurationDTO from IConfigurationDTO
 dtos/db/__init__.py  # Export IDBDTO
 dtos/db/abstraction.py  # Define IDBDTO from IDTO
+dtos/docstrings/__init__.py  # Export the four documentation DTOs and shared parser
+dtos/docstrings/abstraction.py  # Parse section headings and validate common documentation fields
+dtos/docstrings/class_level.py  # Describe public attributes and methods
+dtos/docstrings/file.py  # Validate module classes, functions, variables and examples
+dtos/docstrings/method.py  # Validate function parameters, returns and exceptions
+dtos/docstrings/module.py  # Validate the files and example for a package initializer
 dtos/mcp/__init__.py  # Export IMCPDTO
 dtos/mcp/abstraction.py  # Define IMCPDTO from IDTO
 dtos/mcp/grant.py  # Validate MCPGrantDTO
@@ -533,6 +679,7 @@ dtos/request/__init__.py  # Export IRequestDTO
 dtos/request/abstraction.py  # Define IRequestDTO from IDTO
 dtos/request/document/__init__.py  # Export IDocumentRequestDTO
 dtos/request/document/abstraction.py  # Define IDocumentRequestDTO from IRequestDTO
+dtos/request/document/metadata.py  # Validate MetadataRequestDTO
 dtos/request/document/upload.py  # Validate UploadDocumentRequestDTO
 dtos/request/page.py  # Validate IPageRequestDTO
 dtos/response/__init__.py  # Export IResponseDTO
@@ -562,13 +709,12 @@ dtos/simulation/send.py  # Validate SendStartDTO, SendBodyDTO
 dtos/utility/__init__.py  # Export IUtilityDTO
 dtos/utility/abstraction.py  # Define IUtilityDTO from IDTO
 dtos/utility/feature.py  # Validate FeatureStatusDTO, StartupReportDTO
-
 ```
 
 </details>
 
 <details>
-<summary>exceptions (21)</summary>
+<summary>exceptions (22)</summary>
 
 ```text
 exceptions/__init__.py  # Export IException
@@ -587,6 +733,7 @@ exceptions/app/auth/__init__.py  # Export IAuthException
 exceptions/app/auth/abstraction.py  # Define IAuthException from IAppException
 exceptions/app/configuration/__init__.py  # Export IConfigurationException
 exceptions/app/configuration/abstraction.py  # Define IConfigurationException from IAppException
+exceptions/app/errors.py  # Define ApplicationError, BadInputException, UnauthorizedException and others
 exceptions/http/__init__.py  # Export IHTTPException
 exceptions/http/abstraction.py  # Define IHTTPException from IException
 exceptions/http/column_value.py  # Define ColumnValueException
@@ -598,13 +745,14 @@ exceptions/http/still_in_use.py  # Define StillInUseException
 </details>
 
 <details>
-<summary>factories (12)</summary>
+<summary>factories (13)</summary>
 
 ```text
 factories/__init__.py  # Export IFactory
 factories/abstraction.py  # Define IFactory from FactoryLayer[T]
 factories/agent.py  # Construct AgentFactory
 factories/configuration.py  # Construct ConfigurationFactory
+factories/dto.py  # Construct DTOFactory
 factories/exception.py  # Construct ExceptionFactory
 factories/llm.py  # Construct LLMFactory
 factories/middleware.py  # Construct MiddlewareFactory
@@ -724,7 +872,7 @@ models/middleware_log.py  # Provide middleware log definitions
 </details>
 
 <details>
-<summary>openspec (94)</summary>
+<summary>openspec (105)</summary>
 
 ```text
 openspec/changes/add-logging-middleware/.openspec.yaml  # Change metadata
@@ -760,6 +908,16 @@ openspec/changes/archive/2026-12-30-bind-urn-log-context/design.md  # Implementa
 openspec/changes/archive/2026-12-30-bind-urn-log-context/proposal.md  # Scope and motivation
 openspec/changes/archive/2026-12-30-bind-urn-log-context/specs/runtime-lifecycle/spec.md  # Requirements and testable scenarios
 openspec/changes/archive/2026-12-30-bind-urn-log-context/tasks.md  # Implementation checklist
+openspec/changes/archive/2026-12-30-complete-lattice-injection/.openspec.yaml  # Change metadata
+openspec/changes/archive/2026-12-30-complete-lattice-injection/design.md  # Implementation decisions
+openspec/changes/archive/2026-12-30-complete-lattice-injection/proposal.md  # Scope and motivation
+openspec/changes/archive/2026-12-30-complete-lattice-injection/specs/runtime-lifecycle/spec.md  # Requirements and testable scenarios
+openspec/changes/archive/2026-12-30-complete-lattice-injection/tasks.md  # Implementation checklist
+openspec/changes/archive/2026-12-30-document-python-interfaces/.openspec.yaml  # Change metadata
+openspec/changes/archive/2026-12-30-document-python-interfaces/design.md  # Implementation decisions
+openspec/changes/archive/2026-12-30-document-python-interfaces/proposal.md  # Scope and motivation
+openspec/changes/archive/2026-12-30-document-python-interfaces/specs/python-documentation/spec.md  # Requirements and testable scenarios
+openspec/changes/archive/2026-12-30-document-python-interfaces/tasks.md  # Implementation checklist
 openspec/changes/archive/2026-12-30-durable-mutation-replay/.openspec.yaml  # Change metadata
 openspec/changes/archive/2026-12-30-durable-mutation-replay/design.md  # Implementation decisions
 openspec/changes/archive/2026-12-30-durable-mutation-replay/proposal.md  # Scope and motivation
@@ -819,9 +977,9 @@ openspec/config.yaml  # Specification workflow settings
 openspec/specs/.gitkeep  # Keep the directory in version control
 openspec/specs/document-upload/spec.md  # Requirements and testable scenarios
 openspec/specs/provider-contracts/spec.md  # Requirements and testable scenarios
+openspec/specs/python-documentation/spec.md  # Define the Python documentation and validation requirements
 openspec/specs/release-operations/spec.md  # Requirements and testable scenarios
 openspec/specs/runtime-lifecycle/spec.md  # Requirements and testable scenarios
-
 ```
 
 </details>
@@ -866,7 +1024,7 @@ repositories/upload.py  # Implement UploadRepository
 </details>
 
 <details>
-<summary>scripts (23)</summary>
+<summary>scripts (24)</summary>
 
 ```text
 scripts/.gitkeep  # Keep the directory in version control
@@ -875,6 +1033,7 @@ scripts/abstraction.py  # Define IScript from ScriptLayer
 scripts/agent_key.py  # Implement AgentKey
 scripts/backup.py  # Provide digest, file_digest, object_path and others
 scripts/bind_storage.py  # Provide provision, main
+scripts/check_docstrings.py  # Check source inventories and all four documentation formats
 scripts/check_imports.py  # Check or fix import order within each Python scope
 scripts/check_quotas.py  # Provide verify_quotas
 scripts/import_configs.py  # Implement ConfigImporter
@@ -892,7 +1051,6 @@ scripts/simulation/runner.py  # Implement SimulationRunner
 scripts/smoke_wheel.py  # Provide main
 scripts/timer_metrics.py  # Provide publish, main
 scripts/verify_release.py  # Provide add_reference, production_settings, production_app and others
-
 ```
 
 </details>
@@ -923,7 +1081,7 @@ services/upload.py  # Implement Storage, Records, UploadService
 </details>
 
 <details>
-<summary>tests (191)</summary>
+<summary>tests (201)</summary>
 
 ```text
 tests/__init__.py  # Export ITest
@@ -996,6 +1154,12 @@ tests/dtos/configuration/notification/__init__.py  # Export INotificationConfigu
 tests/dtos/configuration/notification/abstraction.py  # Define INotificationConfigurationDTOTest from IConfigurationDTOTest
 tests/dtos/db/__init__.py  # Export IDBDTOTest
 tests/dtos/db/abstraction.py  # Define IDBDTOTest from IDTOTest
+tests/dtos/docstrings/__init__.py  # Export the documentation test interface
+tests/dtos/docstrings/abstraction.py  # Inherit the shared DTO test interface
+tests/dtos/docstrings/test_class.py  # Test class docstring validation and provider resolution
+tests/dtos/docstrings/test_file.py  # Test file docstring validation and provider resolution
+tests/dtos/docstrings/test_method.py  # Test method docstring validation and provider resolution
+tests/dtos/docstrings/test_module.py  # Test module docstring validation and provider resolution
 tests/dtos/middleware/__init__.py  # Export IMiddlewareDTOTest
 tests/dtos/middleware/abstraction.py  # Define IMiddlewareDTOTest from IDTOTest
 tests/dtos/middleware/payload/__init__.py  # Export IPayloadMiddlewareDTOTest
@@ -1060,6 +1224,9 @@ tests/repositories/__init__.py  # Export IRepositoryTest
 tests/repositories/abstraction.py  # Define IRepositoryTest from ITest
 tests/repositories/lookup/__init__.py  # Export ILookupRepositoryTest
 tests/repositories/lookup/abstraction.py  # Define ILookupRepositoryTest from IRepositoryTest
+tests/scripts/__init__.py  # Export the command test interface
+tests/scripts/abstraction.py  # Share the command test interface
+tests/scripts/test_check_docstrings.py  # Test missing files, methods, classes and stale argument lists
 tests/services/__init__.py  # Export IServiceTest
 tests/services/abstraction.py  # Define IServiceTest from ITest
 tests/services/repository/__init__.py  # Export IRepositoryServiceTest
@@ -1074,6 +1241,7 @@ tests/test_deployment.py  # Test deployment
 tests/test_device_hmac.py  # Test device hmac
 tests/test_import_order.py  # Test import order
 tests/test_layer_inheritance.py  # Test layer inheritance
+tests/test_layer_providers.py  # Test layer providers
 tests/test_logging_middleware.py  # Test logging middleware
 tests/test_mcp.py  # Test mcp
 tests/test_mcp_definition.py  # Test mcp definition
@@ -1117,7 +1285,6 @@ tests/utilities/request/__init__.py  # Export IRequestUtilityTest
 tests/utilities/request/abstraction.py  # Define IRequestUtilityTest from IUtilityTest
 tests/utilities/storage/__init__.py  # Export IStorageUtilityTest
 tests/utilities/storage/abstraction.py  # Define IStorageUtilityTest from IUtilityTest
-
 ```
 
 </details>

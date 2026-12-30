@@ -1,3 +1,22 @@
+"""Test rate limit behavior.
+
+Run these cases with python -m pytest tests/test_rate_limit.py.
+
+Class:
+    None.
+
+Method:
+    verify_atomic_limits(redis=None) (None): Verify atomic limits.
+    test_rejected_requests_do_not_charge_other_buckets() (None): Verify that rejected requests do not charge other buckets.
+    test_one_cluster_slot_per_namespace_and_worker_fallback(monkeypatch) (None): Verify that one cluster slot per namespace and worker fallback.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import httpx
 import pytest
 from unittest.mock import AsyncMock
@@ -13,6 +32,18 @@ from middlewares.access.rate_limit import RateLimitMiddleware
 
 
 def _worker(redis=None, prefix="test:"):
+    """Return worker.
+
+    Args:
+        redis (Any): Redis.
+        prefix (str): Prefix.
+
+    Returns:
+        AsyncClient: Worker result.
+
+    Raises:
+        None.
+    """
     global_limit = RateLimitDTO(requests=2, window_seconds=30)
     rule = RateLimitRuleDTO(
         name="shared",
@@ -30,6 +61,19 @@ def _worker(redis=None, prefix="test:"):
     )
 
     async def authenticated(scope, receive, send):
+        """Process authenticated.
+
+        Args:
+            scope (Any): Context shared for this operation.
+            receive (Callable): Callback that reads the next ASGI event.
+            send (Callable): Callback that forwards an outgoing ASGI event.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         scope["state"] = {"user_urn": Headers(scope=scope)["x-test-user"]}
         await limiter(scope, receive, send)
 
@@ -40,6 +84,17 @@ def _worker(redis=None, prefix="test:"):
 
 
 async def verify_atomic_limits(redis=None):
+    """Verify atomic limits.
+
+    Args:
+        redis (Any): Redis.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     async with _worker(redis, f"test:{uuid4().hex}:") as client:
         first = await client.get("/limited", headers={"x-test-user": "alice"})
         assert first.status_code == 200
@@ -55,11 +110,33 @@ async def verify_atomic_limits(redis=None):
 
 @pytest.mark.asyncio
 async def test_rejected_requests_do_not_charge_other_buckets():
+    """Verify that rejected requests do not charge other buckets.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     await verify_atomic_limits()
 
 
 @pytest.mark.asyncio
 async def test_one_cluster_slot_per_namespace_and_worker_fallback(monkeypatch):
+    """Verify that one cluster slot per namespace and worker fallback.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     events = []
     monkeypatch.setattr("middlewares.access.rate_limit.increment", events.append)
     redis = AsyncMock()

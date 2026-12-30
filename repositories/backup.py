@@ -1,3 +1,25 @@
+"""Manage persistence for backup records.
+
+Import BackupRepository, HISTORY, MISSING from repositories.backup. Obtain the repository through its dependency provider.
+
+Class:
+    BackupRepository: Manage persistence for backup records.
+
+Method:
+    None.
+
+Var:
+    HISTORY (str): Named value for history.
+    MISSING (Any): Named value for missing.
+    OBJECTS (Any): Named value for objects.
+
+Example:
+    >>> from repositories.backup import BackupRepository
+    >>> from inspect import signature
+    >>> 'bucket' in signature(BackupRepository.snapshot).parameters
+    True
+"""
+
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -21,12 +43,53 @@ OBJECTS = text("""
 
 
 class BackupRepository(IRepository):
+    """Manage persistence for backup records.
+
+    Attributes:
+        database (PostgresDatabaseUtility): Database used by this operation.
+
+    Methods:
+        snapshot(bucket, endpoint_url) (AsyncIterator[tuple]): Return snapshot for BackupRepository.
+        require_empty() (None): Require empty.
+        restored(tables) (AsyncIterator[None]): Return restored for BackupRepository.
+        objects() (AsyncIterator[Any]): Return objects for BackupRepository.
+
+    Example:
+        >>> from repositories.backup import BackupRepository
+        >>> from inspect import signature
+        >>> 'bucket' in signature(BackupRepository.snapshot).parameters
+        True
+    """
+
     def __init__(self, database: PostgresDatabaseUtility) -> None:
+        """Initialize BackupRepository with database.
+
+        Args:
+            database (PostgresDatabaseUtility): Database used by this operation.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         super().__init__()
         self.database = database
 
     @asynccontextmanager
     async def snapshot(self, bucket: str, endpoint_url: str | None) -> AsyncIterator[tuple]:
+        """Return snapshot for BackupRepository.
+
+        Args:
+            bucket (str): Object storage bucket.
+            endpoint_url (str | None): Endpoint url.
+
+        Returns:
+            AsyncIterator[tuple]: Values yielded during snapshot.
+
+        Raises:
+            ValueError: Database migrations differ from this release. Use the backup tool that migrated it.
+        """
         async with self.database.transaction() as connection:
             await connection.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             await require_binding(self.database, bucket, endpoint_url)
@@ -43,6 +106,17 @@ class BackupRepository(IRepository):
             yield snapshot, created, history
 
     async def require_empty(self) -> None:
+        """Require empty.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            ValueError: Recovery database must be empty.
+        """
         occupied = await self.database.fetch_one(
             text("""
             SELECT 1 FROM pg_namespace n
@@ -61,6 +135,17 @@ class BackupRepository(IRepository):
     async def restored(self, tables: tuple[str, ...]) -> AsyncIterator[None]:
         # The archive carries its own migration history, so migrate() cannot
         # recreate a table that history records but the dump left out.
+        """Return restored for BackupRepository.
+
+        Args:
+            tables (tuple[str, ...]): Tables.
+
+        Returns:
+            AsyncIterator[None]: Values yielded during restored.
+
+        Raises:
+            ValueError: Backup omits tables recorded in its migration history. Unexpected source reservations or storage binding in recovery database.
+        """
         if await self.database.fetch(MISSING.bindparams(names=list(tables))):
             raise ValueError("Backup omits tables recorded in its migration history")
         async with self.database.transaction() as connection:
@@ -75,6 +160,17 @@ class BackupRepository(IRepository):
 
     @asynccontextmanager
     async def objects(self) -> AsyncIterator[Any]:
+        """Return objects for BackupRepository.
+
+        Args:
+            None.
+
+        Returns:
+            AsyncIterator[Any]: Values yielded during objects.
+
+        Raises:
+            RuntimeError: Document streaming requires an active backup transaction.
+        """
         connection = self.database.current_connection
         if connection is None:
             raise RuntimeError("Document streaming requires an active backup transaction")

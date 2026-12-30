@@ -1,4 +1,37 @@
-"""Install immutable release bundles and switch a single systemd host atomically."""
+"""Install immutable release bundles and switch a single systemd host atomically.
+
+Import run, require_host, require_managed from deploy.release.
+
+Class:
+    None.
+
+Method:
+    run(*args) (None): Run release.
+    require_host(stage, settings='runtime.env') (None): Require host.
+    require_managed(root, candidate) (None): Require managed.
+    install(bundle, root, digest=None, *, mcp=False) (Path): Install release.
+    switch(link, target) (None): Process switch.
+    verify(candidate, stage, mode) (None): Verify release.
+    restart(candidate, stage) (None): Process restart.
+    activate(root, candidate, stage, check) (None): Process activate.
+    switch_over(root, candidate, prior, start, unit, check=...) (None): Process switch over.
+    mcp_health_url() (str): Return mcp health url.
+    restart_mcp(_) (None): Process restart mcp.
+    activate_mcp(root, candidate, stage) (None): Process activate mcp.
+    main() (None): Run the release command using the supplied command-line options.
+
+Var:
+    ROOT (Path): Named value for root.
+    MCP_ROOT (Path): Named value for mcp root.
+    CONFIG (Path): Named value for config.
+    MCP_UNIT (str): Named value for mcp unit.
+
+Example:
+    >>> from deploy.release import run
+    >>> from inspect import signature
+    >>> 'args' in signature(run).parameters
+    True
+"""
 
 import argparse
 import fcntl
@@ -19,12 +52,35 @@ MCP_UNIT = "lattice-mcp.service"
 
 
 def run(*args: str | Path) -> None:
+    """Run release.
+
+    Args:
+        args (str | Path): Additional positional arguments.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     subprocess.run(args, check=True)
 
 
 def require_host(stage: str, settings: str = "runtime.env") -> None:
     # Check the operator-owned file in this controller before invoking any
     # previous installation, whose own deployment code can be older.
+    """Require host.
+
+    Args:
+        stage (str): Decorator that records start, completion and failure events.
+        settings (str): Runtime configuration for this component.
+
+    Returns:
+        None.
+
+    Raises:
+        ValueError: Host stage does not match the selected deployment.
+    """
     lines = (CONFIG / settings).read_text(encoding="utf-8").splitlines()
     declarations = [line.strip() for line in lines if re.match(r"\s*(?:export\s+)?LATTICE_STAGE\b", line)]
     if stage not in ("production", "staging") or declarations != [f"LATTICE_STAGE={stage}"]:
@@ -32,6 +88,18 @@ def require_host(stage: str, settings: str = "runtime.env") -> None:
 
 
 def require_managed(root: Path, candidate: Path) -> None:
+    """Require managed.
+
+    Args:
+        root (Path): Base directory for related files.
+        candidate (Path): Staged product versions awaiting publication.
+
+    Returns:
+        None.
+
+    Raises:
+        ValueError: Use a managed installation under the release root.
+    """
     marker = candidate / "lattice-release.sha256"
     if (
         candidate.parent != root
@@ -45,6 +113,20 @@ def require_managed(root: Path, candidate: Path) -> None:
 
 
 def install(bundle: Path, root: Path, digest: str | None = None, *, mcp: bool = False) -> Path:
+    """Install release.
+
+    Args:
+        bundle (Path): Bundle.
+        root (Path): Base directory for related files.
+        digest (str | None): Digest.
+        mcp (bool): Mcp.
+
+    Returns:
+        Path: Dest returned to the caller.
+
+    Raises:
+        ValueError: Artifact checksum mismatch.
+    """
     (wheel,) = bundle.glob("lattice_py-*.whl")
     locked = [bundle / "requirements.txt", bundle / "requirements-mcp.txt"]
     if not all(f.is_file() for f in locked):
@@ -84,12 +166,37 @@ def install(bundle: Path, root: Path, digest: str | None = None, *, mcp: bool = 
 
 
 def switch(link: Path, target: Path) -> None:
+    """Process switch.
+
+    Args:
+        link (Path): Link.
+        target (Path): Target.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     temp = link.with_name(f".{link.name}.{os.getpid()}")
     temp.symlink_to(target, target_is_directory=True)
     os.replace(temp, link)
 
 
 def verify(candidate: Path, stage: str, mode: str) -> None:
+    """Verify release.
+
+    Args:
+        candidate (Path): Staged product versions awaiting publication.
+        stage (str): Decorator that records start, completion and failure events.
+        mode (str): Mode.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     options = ["--env-file", CONFIG / "runtime.env", "--stage", stage]
     if mode == "smoke":
         options.extend(["--staging-file", CONFIG / "smoke.env"])
@@ -97,12 +204,38 @@ def verify(candidate: Path, stage: str, mode: str) -> None:
 
 
 def restart(candidate: Path, stage: str) -> None:
+    """Process restart.
+
+    Args:
+        candidate (Path): Staged product versions awaiting publication.
+        stage (str): Decorator that records start, completion and failure events.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     run("systemctl", "restart", "lattice.service")
     verify(candidate, stage, "running")
     run("systemctl", "is-active", "--quiet", "lattice.service")
 
 
 def activate(root: Path, candidate: Path, stage: str, check: Callable[[], None]) -> None:
+    """Process activate.
+
+    Args:
+        root (Path): Base directory for related files.
+        candidate (Path): Staged product versions awaiting publication.
+        stage (str): Decorator that records start, completion and failure events.
+        check (Callable[[], None]): Check.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     require_host(stage)
     current = root / "current"
     prior = current.resolve(strict=True) if current.is_symlink() else None
@@ -122,6 +255,22 @@ def switch_over(
     unit: str,
     check: Callable[[], None] = lambda: None,
 ) -> None:
+    """Process switch over.
+
+    Args:
+        root (Path): Base directory for related files.
+        candidate (Path): Staged product versions awaiting publication.
+        prior (Path | None): Prior.
+        start (Callable[[Path], None]): Start.
+        unit (str): Unit.
+        check (Callable[[], None]): Check.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     current = root / "current"
     switch(current, candidate)
     try:
@@ -140,6 +289,17 @@ def switch_over(
 
 
 def mcp_health_url() -> str:
+    """Return mcp health url.
+
+    Args:
+        None.
+
+    Returns:
+        str: Mcp health url result.
+
+    Raises:
+        ValueError: Use a plain MCP_HOST and MCP_PORT.
+    """
     values = {"MCP_HOST": "127.0.0.1", "MCP_PORT": "8100"}
     for line in (CONFIG / "mcp.env").read_text(encoding="utf-8").splitlines():
         name, separator, value = line.strip().partition("=")
@@ -151,6 +311,17 @@ def mcp_health_url() -> str:
 
 
 def restart_mcp(_: Path) -> None:
+    """Process restart mcp.
+
+    Args:
+        _ (Path): _.
+
+    Returns:
+        None.
+
+    Raises:
+        RuntimeError: MCP worker failed its health check.
+    """
     run("systemctl", "restart", MCP_UNIT)
     # The worker's own listener, without any proxy from the operator's environment.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -170,6 +341,19 @@ def restart_mcp(_: Path) -> None:
 
 
 def activate_mcp(root: Path, candidate: Path, stage: str) -> None:
+    """Process activate mcp.
+
+    Args:
+        root (Path): Base directory for related files.
+        candidate (Path): Staged product versions awaiting publication.
+        stage (str): Decorator that records start, completion and failure events.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     require_host(stage, "mcp.env")
     current = root / "current"
     prior = current.resolve(strict=True) if current.is_symlink() else None
@@ -180,7 +364,18 @@ def activate_mcp(root: Path, candidate: Path, stage: str) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Run the release command using the supplied command-line options.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument(
         "action", choices=["install-test", "staging", "production", "rollback", "mcp", "rollback-mcp"]
     )

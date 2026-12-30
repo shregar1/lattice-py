@@ -1,3 +1,23 @@
+"""Represent whitelist rule data exchanged between layers.
+
+Import WhitelistRuleDTO from dtos.middleware.whitelist.rule.
+
+Class:
+    WhitelistRuleDTO: Represent whitelist rule data exchanged between layers.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from dtos.middleware.whitelist.rule import WhitelistRuleDTO
+    >>> from inspect import signature
+    >>> 'method' in signature(WhitelistRuleDTO.matches).parameters
+    True
+"""
+
 import fnmatch
 
 from pydantic import ConfigDict
@@ -8,6 +28,25 @@ from utilities.pydantic import ListField
 
 
 class WhitelistRuleDTO(WhitelistConditionDTO):
+    """Represent whitelist rule data exchanged between layers.
+
+    Attributes:
+        model_config (ConfigDict): Pydantic settings applied when validating and serializing this model.
+        paths (tuple[str, ...]): Exact paths, or patterns such as /api/v1/admin/*.
+        except_paths (tuple[str, ...]): Paths the rule is not for, even though they match.
+        methods (tuple[HTTPMethodField, ...]): HTTP methods the rule is for. Left out, every method.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        matches(method, path) (bool): Return matches for WhitelistRuleDTO.
+
+    Example:
+        >>> from dtos.middleware.whitelist.rule import WhitelistRuleDTO
+        >>> from inspect import signature
+        >>> 'method' in signature(WhitelistRuleDTO.matches).parameters
+        True
+    """
+
     model_config = ConfigDict(json_schema_extra={"description": "Which callers may use some paths."})
 
     paths: tuple[str, ...] = ListField.output(
@@ -21,6 +60,18 @@ class WhitelistRuleDTO(WhitelistConditionDTO):
     )
 
     def matches(self, method: str, path: str) -> bool:
+        """Return matches for WhitelistRuleDTO.
+
+        Args:
+            method (str): HTTP verb for the operation.
+            path (str): Location of the target resource.
+
+        Returns:
+            bool: Whether the matches check succeeds.
+
+        Raises:
+            None.
+        """
         path = path.rstrip("/") or "/"
         return (
             (not self.methods or method in self.methods)
@@ -30,4 +81,15 @@ class WhitelistRuleDTO(WhitelistConditionDTO):
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return "WhitelistRuleDTO"

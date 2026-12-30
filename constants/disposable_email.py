@@ -1,9 +1,42 @@
+"""Define the supported values for disposable email.
+
+Import DisposableEmail from constants.disposable_email.
+
+Class:
+    DisposableEmail: Define the supported values for disposable email.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from constants.disposable_email import DisposableEmail
+    >>> hasattr(DisposableEmail, "DOMAINS")
+    True
+"""
+
 from typing import Final
 
 from constants.abstraction import IConstant
 
 
 class DisposableEmail(IConstant):
+    """Define the supported values for disposable email.
+
+    Attributes:
+        DOMAINS (Final[frozenset[str]]): Named value for domains.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from constants.disposable_email import DisposableEmail
+        >>> hasattr(DisposableEmail, "DOMAINS")
+        True
+    """
+
     DOMAINS: Final[frozenset[str]] = frozenset(
         {
             "0-mail.com",

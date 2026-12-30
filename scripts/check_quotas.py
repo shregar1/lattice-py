@@ -1,4 +1,22 @@
-"""Exercise the real shared quota store before admitting a release."""
+"""Exercise the real shared quota store before admitting a release.
+
+Import verify_quotas from scripts.check_quotas.
+
+Class:
+    None.
+
+Method:
+    verify_quotas(settings) (None): Verify quotas.
+
+Var:
+    None.
+
+Example:
+    >>> from scripts.check_quotas import verify_quotas
+    >>> from inspect import signature
+    >>> 'settings' in signature(verify_quotas).parameters
+    True
+"""
 
 import asyncio
 
@@ -11,7 +29,30 @@ from utilities.env import first_env
 
 
 async def verify_quotas(settings: Settings) -> None:
+    """Verify quotas.
+
+    Args:
+        settings (Settings): Runtime configuration for this component.
+
+    Returns:
+        None.
+
+    Raises:
+        RuntimeError: Shared quota preflight failed (type(exc). name).
+    """
+
     def client() -> Redis:
+        """Return client.
+
+        Args:
+            None.
+
+        Returns:
+            Redis: Client result.
+
+        Raises:
+            None.
+        """
         return Redis.from_url(settings.rate_limit_url, socket_connect_timeout=2, socket_timeout=2)
 
     try:

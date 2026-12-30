@@ -1,3 +1,23 @@
+"""Apply rate limit policy to the request lifecycle.
+
+Import RateLimitMiddleware, probe_shared_quota from middlewares.access.rate_limit. Install the middleware through the application middleware factory.
+
+Class:
+    RateLimitMiddleware: Apply rate limit policy to the request lifecycle.
+
+Method:
+    probe_shared_quota(first, second, prefix) (None): Use independent clients and actual short-lived keys. Never fall back to worker memory.
+
+Var:
+    None.
+
+Example:
+    >>> from middlewares.access.rate_limit import RateLimitMiddleware
+    >>> from inspect import signature
+    >>> 'request' in signature(RateLimitMiddleware.dispatch).parameters
+    True
+"""
+
 import math
 import time
 from collections import OrderedDict, deque
@@ -27,12 +47,39 @@ from utilities.websocket import refuse_websocket
 
 
 class _Budget(NamedTuple):
+    """Define budget behavior for NamedTuple.
+
+    Attributes:
+        identity (str): Principal associated with this request.
+        requests (int): Requests.
+        window_us (int): Window us.
+
+    Methods:
+        None.
+
+    Example:
+        None.
+    """
+
     identity: str
     requests: int
     window_us: int
 
 
 class _Window(NamedTuple):
+    """Define window behavior for NamedTuple.
+
+    Attributes:
+        available (int): Available.
+        reset (int): Reset.
+
+    Methods:
+        None.
+
+    Example:
+        None.
+    """
+
     available: int  # Before charging this request.
     reset: int
 
@@ -66,11 +113,35 @@ return windows
 
 def _quota_prefix(prefix: str) -> str:
     # A user's quota spans IPs and an IP's quota spans users. Keep all keys in one slot.
+    """Return quota prefix.
+
+    Args:
+        prefix (str): Prefix.
+
+    Returns:
+        str: Quota prefix result.
+
+    Raises:
+        None.
+    """
     slot = sha256(prefix.encode()).hexdigest()[:16]
     return f"{prefix}rate-limit:{{{slot}}}:"
 
 
 async def _shared_windows(client: Redis, prefix: str, budgets: tuple[_Budget, ...]) -> list[_Window]:
+    """Return shared windows.
+
+    Args:
+        client (Redis): Client used to communicate with the underlying service.
+        prefix (str): Prefix.
+        budgets (tuple[_Budget, ...]): Budgets.
+
+    Returns:
+        list[_Window]: Shared windows result.
+
+    Raises:
+        None.
+    """
     keys = [
         f"{prefix}{limit}:{window}:{sha256(identity.encode()).hexdigest()}"
         for identity, limit, window in budgets
@@ -81,7 +152,19 @@ async def _shared_windows(client: Redis, prefix: str, budgets: tuple[_Budget, ..
 
 
 async def probe_shared_quota(first: Redis, second: Redis, prefix: str) -> None:
-    """Use independent clients and actual short-lived keys. Never fall back to worker memory."""
+    """Use independent clients and actual short-lived keys. Never fall back to worker memory.
+
+    Args:
+        first (Redis): First.
+        second (Redis): Second.
+        prefix (str): Prefix.
+
+    Returns:
+        None.
+
+    Raises:
+        RuntimeError: Redis did not enforce shared quota across clients.
+    """
     nonce = uuid4().hex
     budgets = tuple(_Budget(f"probe:{kind}:{nonce}", 1, 30_000_000) for kind in ("ip", "user"))
     for client, expected in ((first, 1), (second, 0)):
@@ -91,6 +174,23 @@ async def probe_shared_quota(first: Redis, second: Redis, prefix: str) -> None:
 
 
 class RateLimitMiddleware(IAccessMiddleware):
+    """Apply rate limit policy to the request lifecycle.
+
+    Attributes:
+        limit (RateLimitDTO): Upper bound enforced by the operation.
+        rules (tuple): Rules.
+        client (bool): Client used to communicate with the underlying service.
+
+    Methods:
+        dispatch(request, call_next) (Any): Dispatch rate limit middleware.
+
+    Example:
+        >>> from middlewares.access.rate_limit import RateLimitMiddleware
+        >>> from inspect import signature
+        >>> 'request' in signature(RateLimitMiddleware.dispatch).parameters
+        True
+    """
+
     def __init__(
         self,
         app: Any,
@@ -102,6 +202,24 @@ class RateLimitMiddleware(IAccessMiddleware):
         *args: Any,
         **kwargs: Any,
     ) -> None:
+        """Initialize RateLimitMiddleware.
+
+        Args:
+            app (Any): Application that owns the request lifecycle.
+            limit (RateLimitDTO): Upper bound enforced by the operation.
+            rules (Sequence[RateLimitRuleDTO] | None): Rules.
+            client (Redis | None): Client used to communicate with the underlying service.
+            use_environment (bool): Use environment.
+            prefix (str | None): Prefix.
+            args (Any): Additional positional arguments.
+            kwargs (Any): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         super().__init__(app, *args, **kwargs)
         self.limit = limit
         self.rules = tuple(RateLimit.RULES if rules is None else rules)
@@ -123,6 +241,19 @@ class RateLimitMiddleware(IAccessMiddleware):
         self._buckets: OrderedDict[_Budget, deque[float]] = OrderedDict()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Apply rate limit to the ASGI exchange.
+
+        Args:
+            scope (Scope): Context shared for this operation.
+            receive (Receive): Callback that reads the next ASGI event.
+            send (Send): Callback that forwards an outgoing ASGI event.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         if scope["type"] != "websocket":
             await super().__call__(scope, receive, send)
             return
@@ -134,6 +265,18 @@ class RateLimitMiddleware(IAccessMiddleware):
         await self.app(scope, receive, send)
 
     async def dispatch(self, request: Any, call_next: Any) -> Any:
+        """Dispatch rate limit middleware.
+
+        Args:
+            request (Any): Incoming request and its scoped state.
+            call_next (Any): Next handler in the middleware chain.
+
+        Returns:
+            Any: Dispatch result for RateLimitMiddleware.
+
+        Raises:
+            None.
+        """
         if route_path(request.scope) in {"/health", "/ready"}:
             return await call_next(request)
         refusal, headers = await self._consume(request, request.method)
@@ -144,6 +287,18 @@ class RateLimitMiddleware(IAccessMiddleware):
         return response
 
     async def _consume(self, request: HTTPConnection, method: str) -> tuple[Response | None, dict[str, str]]:
+        """Consume rate limit middleware.
+
+        Args:
+            request (HTTPConnection): Incoming request and its scoped state.
+            method (str): HTTP verb for the operation.
+
+        Returns:
+            tuple[Response | None, dict[str, str]]: Consume result for RateLimitMiddleware.
+
+        Raises:
+            None.
+        """
         ip = client_ip(request)
         user = getattr(request.state, "user_urn", None)
         # The MCP server shares one address across authenticated users.
@@ -152,9 +307,34 @@ class RateLimitMiddleware(IAccessMiddleware):
 
         def add(identity: str, limit: RateLimitDTO) -> None:
             # Overlapping rules with the same name and limits charge once.
+            """Add rate limit.
+
+            Args:
+                identity (str): Principal associated with this request.
+                limit (RateLimitDTO): Upper bound enforced by the operation.
+
+            Returns:
+                None.
+
+            Raises:
+                None.
+            """
             budgets[_Budget(identity, limit.requests, math.ceil(limit.window_seconds * 1_000_000))] = None
 
         def budget(name: str, limit: RateLimitDTO, account_limit: RateLimitDTO | None = None) -> None:
+            """Process budget.
+
+            Args:
+                name (str): Name that identifies the requested item.
+                limit (RateLimitDTO): Upper bound enforced by the operation.
+                account_limit (RateLimitDTO | None): Account limit.
+
+            Returns:
+                None.
+
+            Raises:
+                None.
+            """
             if not shares_ip:
                 add(f"{name}:ip:{ip}", limit)
             if user:
@@ -185,6 +365,17 @@ class RateLimitMiddleware(IAccessMiddleware):
         ), headers
 
     async def _check(self, budgets: tuple[_Budget, ...]) -> list[_Window]:
+        """Check rate limit middleware.
+
+        Args:
+            budgets (tuple[_Budget, ...]): Budgets.
+
+        Returns:
+            list[_Window]: Check result for RateLimitMiddleware.
+
+        Raises:
+            None.
+        """
         if self.client is not None:
             try:
                 windows = await _shared_windows(self.client, self._prefix, budgets)
@@ -202,6 +393,17 @@ class RateLimitMiddleware(IAccessMiddleware):
 
     def _check_memory(self, budgets: tuple[_Budget, ...]) -> list[_Window]:
         # No await between checking the entire batch and charging it.
+        """Check memory.
+
+        Args:
+            budgets (tuple[_Budget, ...]): Budgets.
+
+        Returns:
+            list[_Window]: Windows returned to the caller.
+
+        Raises:
+            None.
+        """
         now = time.monotonic()
         windows = []
         for budget in budgets:

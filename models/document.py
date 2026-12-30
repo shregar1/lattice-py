@@ -1,3 +1,22 @@
+"""Represent the stored fields of a document record.
+
+Import Document from models.document.
+
+Class:
+    Document: Represent the stored fields of a document record.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from models.document import Document
+    >>> Document.__name__
+    'Document'
+"""
+
 from datetime import datetime
 from uuid import UUID
 
@@ -7,6 +26,31 @@ from models.fields import IntegerField, StringField, UUIDField
 
 
 class Document(IModel):
+    """Represent the stored fields of a document record.
+
+    Attributes:
+        id (int): Id.
+        urn (UUID): Stable resource or transaction identifier.
+        owner (str): Principal or squad responsible for this resource.
+        tenant_urn (str | None): Tenant boundary for the operation.
+        storage_key (str): Storage key.
+        file_name (str): File name.
+        content_type (str): Media type of the payload.
+        size_bytes (int): Size bytes.
+        sha256 (str | None): Sha256.
+        replay_key_hash (str | None): Replay key hash.
+        created_at (datetime): Time the record was created.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from models.document import Document
+        >>> Document.__name__
+        'Document'
+    """
+
     __tablename__ = "document"
 
     id: int
@@ -23,4 +67,15 @@ class Document(IModel):
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return "Document"

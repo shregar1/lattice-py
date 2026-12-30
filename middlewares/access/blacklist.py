@@ -1,3 +1,23 @@
+"""Apply blacklist policy to the request lifecycle.
+
+Import BlacklistMiddleware from middlewares.access.blacklist. Install the middleware through the application middleware factory.
+
+Class:
+    BlacklistMiddleware: Apply blacklist policy to the request lifecycle.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from middlewares.access.blacklist import BlacklistMiddleware
+    >>> from inspect import signature
+    >>> 'request' in signature(BlacklistMiddleware.dispatch).parameters
+    True
+"""
+
 from collections.abc import Sequence
 from typing import Any
 
@@ -17,14 +37,58 @@ from utilities.websocket import refuse_websocket
 
 
 class BlacklistMiddleware(IAccessMiddleware):
+    """Apply blacklist policy to the request lifecycle.
+
+    Attributes:
+        blacklist (BlacklistUtility): Injected blacklist utility.
+        types (tuple): Types available for lookup by this component.
+
+    Methods:
+        dispatch(request, call_next) (Any): Dispatch blacklist middleware.
+
+    Example:
+        >>> from middlewares.access.blacklist import BlacklistMiddleware
+        >>> from inspect import signature
+        >>> 'request' in signature(BlacklistMiddleware.dispatch).parameters
+        True
+    """
+
     def __init__(
         self, app: Any, blacklist: BlacklistUtility, types: Sequence[str], *args: Any, **kwargs: Any
     ) -> None:
+        """Initialize BlacklistMiddleware.
+
+        Args:
+            app (Any): Application that owns the request lifecycle.
+            blacklist (BlacklistUtility): Injected blacklist utility.
+            types (Sequence[str]): Types available for lookup by this component.
+            args (Any): Additional positional arguments.
+            kwargs (Any): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         super().__init__(app, *args, **kwargs)
         self.blacklist = blacklist
         self.types = tuple(types)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Apply blacklist to the ASGI exchange.
+
+        Args:
+            scope (Scope): Context shared for this operation.
+            receive (Receive): Callback that reads the next ASGI event.
+            send (Send): Callback that forwards an outgoing ASGI event.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         if scope["type"] != "websocket":
             await super().__call__(scope, receive, send)
             return
@@ -35,10 +99,33 @@ class BlacklistMiddleware(IAccessMiddleware):
         await self.app(scope, receive, send)
 
     async def dispatch(self, request: Any, call_next: Any) -> Any:
+        """Dispatch blacklist middleware.
+
+        Args:
+            request (Any): Incoming request and its scoped state.
+            call_next (Any): Next handler in the middleware chain.
+
+        Returns:
+            Any: Dispatch result for BlacklistMiddleware.
+
+        Raises:
+            None.
+        """
         refusal = self._refusal(request)
         return refusal if refusal is not None else await call_next(request)
 
     def _refusal(self, connection: HTTPConnection) -> Response | None:
+        """Return refusal for BlacklistMiddleware.
+
+        Args:
+            connection (HTTPConnection): Open database connection for this unit of work.
+
+        Returns:
+            Response | None: Refusal result for BlacklistMiddleware.
+
+        Raises:
+            None.
+        """
         if connection.scope["type"] == "http" and route_path(connection.scope) in {"/health", "/ready"}:
             return None
         if not self.blacklist.ready:
@@ -50,6 +137,17 @@ class BlacklistMiddleware(IAccessMiddleware):
 
     @staticmethod
     def _caller(connection: HTTPConnection) -> dict[str, Any]:
+        """Return caller for BlacklistMiddleware.
+
+        Args:
+            connection (HTTPConnection): Open database connection for this unit of work.
+
+        Returns:
+            dict[str, Any]: Caller result for BlacklistMiddleware.
+
+        Raises:
+            None.
+        """
         return {
             BlacklistType.IP: client_ip(connection),
             BlacklistType.DEVICE: device_id(connection),

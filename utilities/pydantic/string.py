@@ -1,3 +1,41 @@
+"""Define string pydantic utilities types.
+
+Import StringField, TextField, DescriptionField from utilities.pydantic.string.
+
+Class:
+    StringField: Define string field behavior for IField.
+    TextField: Define text field behavior for StringField.
+    DescriptionField: Define description field behavior for TextField.
+    NameField: Define name field behavior for StringField.
+    EmailField: Define email field behavior for StringField.
+    SecretField: Define secret field behavior for StringField.
+    PasswordField: Define password field behavior for SecretField.
+    TokenField: Define token field behavior for SecretField.
+    OTPField: Define OTP field behavior for SecretField.
+    Argon2Field: Define argon2 field behavior for SecretField.
+    BcryptField: Define bcrypt field behavior for SecretField.
+    URLField: Define URL field behavior for StringField.
+    HTTPURLField: Define HTTPURL field behavior for URLField.
+    PhoneField: Define phone field behavior for StringField.
+    CodeField: Define code field behavior for StringField.
+    CurrencyCodeField: Define currency code field behavior for CodeField.
+    CountryCodeField: Define country code field behavior for CodeField.
+    DialCodeField: Define dial code field behavior for CodeField.
+    SlugField: Define slug field behavior for StringField.
+    TimezoneField: Define timezone field behavior for StringField.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from utilities.pydantic.string import StringField
+    >>> hasattr(StringField, "RULES")
+    True
+"""
+
 from typing import Any, ClassVar, Self
 from zoneinfo import ZoneInfo
 
@@ -11,14 +49,56 @@ from utilities.security.canonical_text import CanonicalTextUtility
 
 
 class StringField(IField):
+    """Define string field behavior for IField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import StringField
+        >>> hasattr(StringField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {"allow_empty": True}
 
 
 class TextField(StringField):
+    """Define text field behavior for StringField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import TextField
+        >>> hasattr(TextField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {"description": "Long text", "examples": ["A few sentences of text."]}
 
 
 class DescriptionField(TextField):
+    """Define description field behavior for TextField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import DescriptionField
+        >>> hasattr(DescriptionField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "description": "What this is, in a few sentences",
         "examples": ["Builds the booking API."],
@@ -26,6 +106,20 @@ class DescriptionField(TextField):
 
 
 class NameField(StringField):
+    """Define name field behavior for StringField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import NameField
+        >>> hasattr(NameField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "description": "Name",
         "examples": ["Asha Rao"],
@@ -37,6 +131,25 @@ class NameField(StringField):
 # domains: the only domains accepted, as a list or a constants class. A subdomain is another domain.
 # allow_disposable: for signing in, where an older account may use a disposable address.
 class EmailField(StringField):
+    """Define email field behavior for StringField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+        CHECKED (Any): Named value for checked.
+        domains (list[str] | None): Domains.
+
+    Methods:
+        create(options) (Self): Create email field.
+        check_rule(value) (Any): Check rule.
+        check_domain(value) (None): Check domain.
+        documented() (dict[str, Any]): Return documented for EmailField.
+
+    Example:
+        >>> from utilities.pydantic.string import EmailField
+        >>> hasattr(EmailField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "allow_empty": False,
         "allow_disposable": False,
@@ -51,6 +164,17 @@ class EmailField(StringField):
 
     @classmethod
     def create(cls, options: dict[str, Any]) -> Self:
+        """Create email field.
+
+        Args:
+            options (dict[str, Any]): Options controlling the operation.
+
+        Returns:
+            Self: Self returned to the caller.
+
+        Raises:
+            None.
+        """
         self = super().create(options)
         domains = self.rules.get("domains")
         self.domains = None if domains is None else self._domains(domains)
@@ -59,6 +183,17 @@ class EmailField(StringField):
         return self
 
     def check_rule(self, value: Any) -> Any:
+        """Check rule.
+
+        Args:
+            value (Any): Value to process.
+
+        Returns:
+            Any: Check rule result for EmailField.
+
+        Raises:
+            PydanticCustomError: Email_letters.
+        """
         value = validate_email(super().check_rule(value))[1].lower()
         # An address that only looks like another one is refused, not changed into it.
         if CanonicalTextUtility.canonical(value) != value or CanonicalTextUtility.is_deceptive(value):
@@ -67,6 +202,17 @@ class EmailField(StringField):
         return value if self.rules["allow_disposable"] else reject_disposable_email(value)
 
     def check_domain(self, value: str) -> None:
+        """Check domain.
+
+        Args:
+            value (str): Value to process.
+
+        Returns:
+            None.
+
+        Raises:
+            PydanticCustomError: Email_domain.
+        """
         if self.domains is not None and email_domain(value) not in self.domains:
             raise PydanticCustomError(
                 "email_domain",
@@ -75,11 +221,33 @@ class EmailField(StringField):
             )
 
     def documented(self) -> dict[str, Any]:
+        """Return documented for EmailField.
+
+        Args:
+            None.
+
+        Returns:
+            dict[str, Any]: Documented result for EmailField.
+
+        Raises:
+            None.
+        """
         found = super().documented()
         return found if self.domains is None else {**found, "x-email-domains": self.domains}
 
     @classmethod
     def _domains(cls, domains: Any) -> list[str]:
+        """Return domains for EmailField.
+
+        Args:
+            domains (Any): Domains.
+
+        Returns:
+            list[str]: Found returned to the caller.
+
+        Raises:
+            TypeError: Give the domains as a list.
+        """
         if isinstance(domains, str):
             raise TypeError("Give the domains as a list")
         found = [normalized_domain(domain) for domain in cls.values(domains)]
@@ -91,11 +259,39 @@ class EmailField(StringField):
 
 # Left out when the DTO is printed or logged.
 class SecretField(StringField):
+    """Define secret field behavior for StringField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import SecretField
+        >>> hasattr(SecretField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {"description": "Secret value", "repr": False, "allow_empty": False}
 
 
 # The length is for a new password. Pass min_length=None where an old one is checked.
 class PasswordField(SecretField):
+    """Define password field behavior for SecretField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import PasswordField
+        >>> hasattr(PasswordField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "description": "Password",
         "min_length": Auth.PASSWORD_MIN_LENGTH,
@@ -105,10 +301,38 @@ class PasswordField(SecretField):
 
 
 class TokenField(SecretField):
+    """Define token field behavior for SecretField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import TokenField
+        >>> hasattr(TokenField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {"description": "Token"}
 
 
 class OTPField(SecretField):
+    """Define OTP field behavior for SecretField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import OTPField
+        >>> hasattr(OTPField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "description": "One-time code",
         "examples": ["482913"],
@@ -118,6 +342,20 @@ class OTPField(SecretField):
 
 # The hash of a password, never the password itself.
 class Argon2Field(SecretField):
+    """Define argon2 field behavior for SecretField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import Argon2Field
+        >>> hasattr(Argon2Field, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "description": "Argon2 hash",
         "max_length": 255,
@@ -128,6 +366,20 @@ class Argon2Field(SecretField):
 
 # The hash of a password, never the password itself. Always 60 characters, with a cost from 4 to 31.
 class BcryptField(SecretField):
+    """Define bcrypt field behavior for SecretField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import BcryptField
+        >>> hasattr(BcryptField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "description": "Bcrypt hash",
         "pattern": r"^\$2[abxy]\$(0[4-9]|[12][0-9]|3[01])\$[./A-Za-z0-9]{53}$",
@@ -135,6 +387,21 @@ class BcryptField(SecretField):
 
 
 class URLField(StringField):
+    """Define URL field behavior for StringField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+        URL (TypeAdapter): Named value for url.
+
+    Methods:
+        check_rule(value) (Any): Check rule.
+
+    Example:
+        >>> from utilities.pydantic.string import URLField
+        >>> hasattr(URLField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "allow_empty": False,
         "description": "URL",
@@ -145,6 +412,17 @@ class URLField(StringField):
     URL = TypeAdapter(AnyUrl)
 
     def check_rule(self, value: Any) -> Any:
+        """Check rule.
+
+        Args:
+            value (Any): Value to process.
+
+        Returns:
+            Any: Value returned to the caller.
+
+        Raises:
+            None.
+        """
         value = super().check_rule(value)
         self.URL.validate_python(str(value))
         # Pydantic adds a slash to a bare host, so the value stays as it was sent.
@@ -152,11 +430,40 @@ class URLField(StringField):
 
 
 class HTTPURLField(URLField):
+    """Define HTTPURL field behavior for URLField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+        URL (TypeAdapter): Named value for url.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import HTTPURLField
+        >>> hasattr(HTTPURLField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {"description": "Web address starting with http or https"}
     URL = TypeAdapter(HttpUrl)
 
 
 class PhoneField(StringField):
+    """Define phone field behavior for StringField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import PhoneField
+        >>> hasattr(PhoneField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "allow_empty": False,
         "description": "Phone number, with or without the dialling code",
@@ -167,6 +474,20 @@ class PhoneField(StringField):
 
 
 class CodeField(StringField):
+    """Define code field behavior for StringField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import CodeField
+        >>> hasattr(CodeField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "description": "Lookup code",
         "examples": ["FULL_TIME"],
@@ -176,6 +497,20 @@ class CodeField(StringField):
 
 
 class CurrencyCodeField(CodeField):
+    """Define currency code field behavior for CodeField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import CurrencyCodeField
+        >>> hasattr(CurrencyCodeField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "description": "Currency code of three letters (ISO 4217)",
         "examples": ["INR"],
@@ -186,6 +521,20 @@ class CurrencyCodeField(CodeField):
 
 # The country itself. A dialling code such as +91 is not one.
 class CountryCodeField(CodeField):
+    """Define country code field behavior for CodeField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import CountryCodeField
+        >>> hasattr(CountryCodeField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "description": "Country code of two letters (ISO 3166)",
         "examples": ["IN"],
@@ -195,6 +544,20 @@ class CountryCodeField(CodeField):
 
 
 class DialCodeField(CodeField):
+    """Define dial code field behavior for CodeField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import DialCodeField
+        >>> hasattr(DialCodeField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "description": "Dialling code of the country",
         "examples": ["+91"],
@@ -204,6 +567,20 @@ class DialCodeField(CodeField):
 
 
 class SlugField(StringField):
+    """Define slug field behavior for StringField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from utilities.pydantic.string import SlugField
+        >>> hasattr(SlugField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "allow_empty": False,
         "description": "Name used in a URL",
@@ -214,6 +591,20 @@ class SlugField(StringField):
 
 
 class TimezoneField(StringField):
+    """Define timezone field behavior for StringField.
+
+    Attributes:
+        RULES (ClassVar[dict[str, Any]]): Named value for rules.
+
+    Methods:
+        check_rule(value) (Any): Check rule.
+
+    Example:
+        >>> from utilities.pydantic.string import TimezoneField
+        >>> hasattr(TimezoneField, "RULES")
+        True
+    """
+
     RULES: ClassVar[dict[str, Any]] = {
         "allow_empty": False,
         "description": "Time zone name",
@@ -222,6 +613,17 @@ class TimezoneField(StringField):
     }
 
     def check_rule(self, value: Any) -> Any:
+        """Check rule.
+
+        Args:
+            value (Any): Value to process.
+
+        Returns:
+            Any: Value returned to the caller.
+
+        Raises:
+            ValueError: Unknown time zone.
+        """
         value = super().check_rule(value)
         try:
             ZoneInfo(value)

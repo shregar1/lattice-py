@@ -1,3 +1,20 @@
+"""Test layer inheritance behavior.
+
+Run these cases with python -m pytest tests/test_layer_inheritance.py.
+
+Class:
+    LayerInheritanceTests: Exercise layer inheritance behavior.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 from importlib import import_module
 from unittest import TestCase
 
@@ -9,7 +26,32 @@ from utilities.request.context import clear_request_context, set_request_context
 
 
 class LayerInheritanceTests(ITest, TestCase):
+    """Exercise layer inheritance behavior.
+
+    Attributes:
+        None.
+
+    Methods:
+        test_package_interfaces_inherit_layer() (None): Verify that package interfaces inherit layer.
+        test_row_identity_does_not_become_request_identity() (None): Verify that row identity does not become request identity.
+        test_nested_interfaces_inherit_and_export() (None): Verify that nested interfaces inherit and export.
+
+    Example:
+        None.
+    """
+
     def test_package_interfaces_inherit_layer(self):
+        """Verify that package interfaces inherit layer.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         for name, package in (
             ("Factory", "factories"),
             ("Service", "services"),
@@ -29,6 +71,17 @@ class LayerInheritanceTests(ITest, TestCase):
                 self.assertTrue(issubclass(interface, layer))
 
     def test_row_identity_does_not_become_request_identity(self):
+        """Verify that row identity does not become request identity.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         document = Document.model_construct(tenant_urn="stored-tenant")
         records = []
         sink = logger.add(lambda msg: records.append(msg.record["extra"]))
@@ -45,6 +98,17 @@ class LayerInheritanceTests(ITest, TestCase):
         self.assertEqual(document.tenant_urn, "stored-tenant")
 
     def test_nested_interfaces_inherit_and_export(self):
+        """Verify that nested interfaces inherit and export.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         from pathlib import Path
 
         root = Path(__file__).resolve().parents[1]

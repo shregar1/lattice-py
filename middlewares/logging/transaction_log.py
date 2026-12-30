@@ -1,3 +1,23 @@
+"""Record one HTTP transaction, including rejections before routing.
+
+Import TransactionLogMiddleware, UNRECORDED from middlewares.logging.transaction_log. Install the middleware through the application middleware factory.
+
+Class:
+    TransactionLogMiddleware: Record one HTTP transaction, including rejections before routing.
+
+Method:
+    None.
+
+Var:
+    UNRECORDED (frozenset): Named value for unrecorded.
+
+Example:
+    >>> from middlewares.logging.transaction_log import TransactionLogMiddleware
+    >>> from inspect import signature
+    >>> 'app' in signature(TransactionLogMiddleware).parameters
+    True
+"""
+
 import time
 from datetime import UTC, datetime
 
@@ -14,13 +34,52 @@ UNRECORDED = frozenset({"/health", "/ready", "/metrics"})
 
 
 class TransactionLogMiddleware(ILoggingMiddleware):
-    """Record one HTTP transaction, including rejections before routing."""
+    """Record one HTTP transaction, including rejections before routing.
+
+    Attributes:
+        app (ASGIApp): Application that owns the request lifecycle.
+        writer (TransactionLogWriter): Writer.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from middlewares.logging.transaction_log import TransactionLogMiddleware
+        >>> from inspect import signature
+        >>> 'app' in signature(TransactionLogMiddleware).parameters
+        True
+    """
 
     def __init__(self, app: ASGIApp, writer: TransactionLogWriter) -> None:
+        """Initialize TransactionLogMiddleware with app, writer.
+
+        Args:
+            app (ASGIApp): Application that owns the request lifecycle.
+            writer (TransactionLogWriter): Writer.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.app = app
         self.writer = writer
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Apply transaction log to the ASGI exchange.
+
+        Args:
+            scope (Scope): Context shared for this operation.
+            receive (Receive): Callback that reads the next ASGI event.
+            send (Send): Callback that forwards an outgoing ASGI event.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -30,6 +89,17 @@ class TransactionLogMiddleware(ILoggingMiddleware):
         status = 500
 
         async def track_status(message: Message) -> None:
+            """Track status.
+
+            Args:
+                message (Message): Message associated with the operation.
+
+            Returns:
+                None.
+
+            Raises:
+                None.
+            """
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]

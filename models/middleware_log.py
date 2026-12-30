@@ -1,3 +1,23 @@
+"""Declare middleware log models values.
+
+Import metadata, urn, transaction_log from models.middleware_log.
+
+Class:
+    None.
+
+Method:
+    None.
+
+Var:
+    metadata (MetaData): Additional properties stored with the record.
+    urn (Any): Stable resource or transaction identifier.
+    transaction_log (Table): Transaction log.
+    staff_access_log (Table): Staff access log.
+
+Example:
+    >>> from models.middleware_log import metadata
+"""
+
 from sqlalchemy import Column, DateTime, Float, Integer, MetaData, Table, Text, Uuid, func
 
 metadata = MetaData(schema="public")

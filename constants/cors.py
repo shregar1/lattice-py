@@ -1,3 +1,22 @@
+"""Define the supported values for CORS.
+
+Import CORS from constants.cors.
+
+Class:
+    CORS: Define the supported values for CORS.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from constants.cors import CORS
+    >>> hasattr(CORS, "DEFAULT_ORIGINS")
+    True
+"""
+
 from typing import Final
 
 from constants.abstraction import IConstant
@@ -6,6 +25,24 @@ from constants.http import HTTPHeader, HTTPMethod
 
 class CORS(IConstant):
     # Used while developing only.
+    """Define the supported values for CORS.
+
+    Attributes:
+        DEFAULT_ORIGINS (Final[tuple[str, ...]]): Named value for default origins.
+        ALLOW_METHODS (Final[tuple[str, ...]]): Named value for allow methods.
+        ALLOW_HEADERS (Final[tuple[str, ...]]): Named value for allow headers.
+        ALLOW_CREDENTIALS (Final[bool]): Named value for allow credentials.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from constants.cors import CORS
+        >>> hasattr(CORS, "DEFAULT_ORIGINS")
+        True
+    """
+
     DEFAULT_ORIGINS: Final[tuple[str, ...]] = (
         "http://localhost:3000",
         "http://127.0.0.1:3000",
@@ -34,4 +71,15 @@ class CORS(IConstant):
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return "CORS"

@@ -1,3 +1,23 @@
+"""Reserve a worker slot before FastAPI reads or spools a multipart file.
+
+Import UploadConcurrencyMiddleware from middlewares.request.upload_concurrency. Install the middleware through the application middleware factory.
+
+Class:
+    UploadConcurrencyMiddleware: Reserve a worker slot before FastAPI reads or spools a multipart file.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from middlewares.request.upload_concurrency import UploadConcurrencyMiddleware
+    >>> from inspect import signature
+    >>> 'app' in signature(UploadConcurrencyMiddleware).parameters
+    True
+"""
+
 from asyncio import BoundedSemaphore
 
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -14,15 +34,53 @@ from utilities.request.response import error_response
 
 
 class UploadConcurrencyMiddleware(IRequestMiddleware):
-    """Reserve a worker slot before FastAPI reads or spools a multipart file."""
+    """Reserve a worker slot before FastAPI reads or spools a multipart file.
+
+    Attributes:
+        app (ASGIApp): Application that owns the request lifecycle.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from middlewares.request.upload_concurrency import UploadConcurrencyMiddleware
+        >>> from inspect import signature
+        >>> 'app' in signature(UploadConcurrencyMiddleware).parameters
+        True
+    """
 
     def __init__(self, app: ASGIApp, max_concurrent: int) -> None:
+        """Initialize UploadConcurrencyMiddleware with app, max_concurrent.
+
+        Args:
+            app (ASGIApp): Application that owns the request lifecycle.
+            max_concurrent (int): Max concurrent.
+
+        Returns:
+            None.
+
+        Raises:
+            ValueError: Max_concurrent must be positive.
+        """
         if max_concurrent < 1:
             raise ValueError("max_concurrent must be positive")
         self.app = app
         self._slots = BoundedSemaphore(max_concurrent)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Apply upload concurrency to the ASGI exchange.
+
+        Args:
+            scope (Scope): Context shared for this operation.
+            receive (Receive): Callback that reads the next ASGI event.
+            send (Send): Callback that forwards an outgoing ASGI event.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         if scope["type"] != "http" or not APIDefinition.DOCUMENT_UPLOAD.matches(
             scope["method"], route_path(scope)
         ):

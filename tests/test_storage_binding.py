@@ -1,3 +1,23 @@
+"""Test storage binding behavior.
+
+Run these cases with python -m pytest tests/test_storage_binding.py.
+
+Class:
+    None.
+
+Method:
+    test_storage_identity_rejects_missing_bucket_and_url_credentials() (None): Verify that storage identity rejects missing bucket and url credentials.
+    test_checksum_closes_body_and_uses_streamed_reads() (None): Verify that checksum closes body and uses streamed reads.
+    test_provision_checks_inventory_and_refuses_rebinding() (None): Verify that provision checks inventory and refuses rebinding.
+    test_wrong_bucket_rejects_http_upload_even_without_readiness_probe(monkeypatch) (None): Verify that wrong bucket rejects http upload even without readiness probe.
+
+Var:
+    URL (Any): Named value for url.
+
+Example:
+    None.
+"""
+
 import hashlib
 import httpx
 import os
@@ -24,6 +44,17 @@ URL = os.environ.get("LATTICE_TEST_DATABASE_URL")
 
 
 def test_storage_identity_rejects_missing_bucket_and_url_credentials():
+    """Verify that storage identity rejects missing bucket and url credentials.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     assert storage_identity("test", "https://STORE.test/path/") == storage_identity(
         "test", "https://store.test/path"
     )
@@ -40,6 +71,17 @@ def test_storage_identity_rejects_missing_bucket_and_url_credentials():
 
 @pytest.mark.asyncio
 async def test_checksum_closes_body_and_uses_streamed_reads():
+    """Verify that checksum closes body and uses streamed reads.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     data = b"a" * (1024 * 1024 + 1)
     body = BytesIO(data)
     storage = S3StorageUtility(bucket="documents")
@@ -54,6 +96,17 @@ async def test_checksum_closes_body_and_uses_streamed_reads():
 @pytest.mark.asyncio
 @pytest.mark.skipif(not URL, reason="No disposable PostgreSQL configured")
 async def test_provision_checks_inventory_and_refuses_rebinding():
+    """Verify that provision checks inventory and refuses rebinding.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     db = PostgresDatabaseUtility(URL)
     store = AsyncMock()
     store.bucket, store.endpoint_url = "docs", "https://storage.example.test"
@@ -95,6 +148,17 @@ async def test_provision_checks_inventory_and_refuses_rebinding():
 @pytest.mark.asyncio
 @pytest.mark.skipif(not URL, reason="No disposable PostgreSQL configured")
 async def test_wrong_bucket_rejects_http_upload_even_without_readiness_probe(monkeypatch):
+    """Verify that wrong bucket rejects http upload even without readiness probe.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     app = Application(
         Settings(
             environment="production",

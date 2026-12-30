@@ -1,3 +1,36 @@
+"""Test runtime behavior.
+
+Run these cases with python -m pytest tests/test_runtime.py.
+
+Class:
+    None.
+
+Method:
+    test_invalid_proxy_configuration_fails_before_accepting_traffic(monkeypatch) (None): Verify that invalid proxy configuration fails before accepting traffic.
+    credentials(app, tenant='tenant-a') (dict): Return credentials.
+    running(app, root_path='') (Iterator): Return running.
+    test_blacklist_startup_snapshot_recovery_and_shutdown(tmp_path) (None): Verify that blacklist startup snapshot recovery and shutdown.
+    test_mounted_blacklist_expires_and_recovers_once_per_outage(tmp_path, monkeypatch) (None): Verify that mounted blacklist expires and recovers once per outage.
+    test_blacklist_bounds_initial_and_refresh_reads_and_polls_again(monkeypatch) (None): Verify that blacklist bounds initial and refresh reads and polls again.
+    test_short_blacklist_lifetime_leaves_time_for_snapshot_read(tmp_path) (None): Verify that short blacklist lifetime leaves time for snapshot read.
+    test_scanner_deadline_includes_transport_close_and_recovers(tmp_path, monkeypatch, stall) (None): Verify that scanner deadline includes transport close and recovers.
+    test_login_is_public_for_configured_path_and_method_only() (None): Verify that login is public for configured path and method only.
+    test_mounted_upload_concurrency_rejects_before_body_read_and_releases(tmp_path, monkeypatch) (None): Verify that mounted upload concurrency rejects before body read and releases.
+    test_dependency_failures_affect_readiness_only(tmp_path) (None): Verify that dependency failures affect readiness only.
+    test_shutdown_closes_remaining_clients_when_one_disconnect_fails(tmp_path, monkeypatch) (None): Verify that shutdown closes remaining clients when one disconnect fails.
+    test_rate_limit_exempts_probes_and_resets_after_window(tmp_path, monkeypatch) (None): Verify that rate limit exempts probes and resets after window.
+    test_brotli_negotiation_through_complete_middleware_stack(tmp_path) (None): Verify that brotli negotiation through complete middleware stack.
+    test_unhandled_failure_preserves_correlation_and_redacts_logs(tmp_path) (None): Verify that unhandled failure preserves correlation and redacts logs.
+    test_shutdown_retries_owned_redis_clients_once(tmp_path, monkeypatch) (None): Verify that shutdown retries owned redis clients once.
+    test_persistent_redis_close_timeout_surfaces_after_cleanup(tmp_path, monkeypatch) (None): Verify that persistent redis close timeout surfaces after cleanup.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import asyncio
 import brotli
 import httpx
@@ -15,6 +48,7 @@ from configurations.runtime import Settings
 from constants.api.agent_access import APIAgentAccess
 from constants.api.definition import APIDefinition
 from dtos.middleware.rate_limit import RateLimitDTO
+from factories.utility import UtilityFactory
 from middlewares.auth.jwt import JWTAuthenticationMiddleware
 from models.blacklist import Blacklist
 from repositories.blacklist import BlacklistRepository
@@ -24,20 +58,67 @@ from utilities.security.blacklist import BlacklistUtility
 
 
 def test_invalid_proxy_configuration_fails_before_accepting_traffic(monkeypatch):
+    """Verify that invalid proxy configuration fails before accepting traffic.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.setenv("TRUSTED_PROXY_CIDRS", "invalid")
     with pytest.raises(ValueError, match="invalid"):
         Application(Settings())
 
 
 def credentials(app, tenant="tenant-a"):
+    """Return credentials.
+
+    Args:
+        app (Any): Application that owns the request lifecycle.
+        tenant (str): Tenant.
+
+    Returns:
+        dict: Credentials result.
+
+    Raises:
+        None.
+    """
     token = app.state.jwt.create_access_token("user", user_type_code="ADMIN", tenant_urn=tenant)
     return {"authorization": f"Bearer {token}"}
 
 
 @asynccontextmanager
 async def running(app, root_path=""):
+    """Return running.
+
+    Args:
+        app (Any): Application that owns the request lifecycle.
+        root_path (str): Root path.
+
+    Returns:
+        Iterator: Values yielded during running.
+
+    Raises:
+        None.
+    """
+
     @app.get("/identity")
     async def identity(request: Request):
+        """Return identity.
+
+        Args:
+            request (Request): Incoming request and its scoped state.
+
+        Returns:
+            dict: Identity result.
+
+        Raises:
+            None.
+        """
         return {"tenant": request.state.tenant_urn}
 
     async with (
@@ -53,6 +134,17 @@ async def running(app, root_path=""):
 
 @pytest.mark.asyncio
 async def test_blacklist_startup_snapshot_recovery_and_shutdown(tmp_path):
+    """Verify that blacklist startup snapshot recovery and shutdown.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     repository = AsyncMock(spec=BlacklistRepository)
     repository.list.side_effect = [
         ConnectionError("startup outage"),
@@ -92,6 +184,18 @@ async def test_blacklist_startup_snapshot_recovery_and_shutdown(tmp_path):
 
 @pytest.mark.asyncio
 async def test_mounted_blacklist_expires_and_recovers_once_per_outage(tmp_path, monkeypatch):
+    """Verify that mounted blacklist expires and recovers once per outage.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     now = 100
     events = []
     monkeypatch.setattr("utilities.security.blacklist.monotonic", lambda: now)
@@ -121,6 +225,17 @@ async def test_mounted_blacklist_expires_and_recovers_once_per_outage(tmp_path, 
 
 @pytest.mark.asyncio
 async def test_blacklist_bounds_initial_and_refresh_reads_and_polls_again(monkeypatch):
+    """Verify that blacklist bounds initial and refresh reads and polls again.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     events = []
     monkeypatch.setattr("utilities.security.blacklist.increment", events.append)
     repository = AsyncMock(spec=BlacklistRepository)
@@ -128,6 +243,17 @@ async def test_blacklist_bounds_initial_and_refresh_reads_and_polls_again(monkey
     attempts = 0
 
     async def snapshot():
+        """Return snapshot.
+
+        Args:
+            None.
+
+        Returns:
+            Any: Snapshot result.
+
+        Raises:
+            None.
+        """
         nonlocal attempts
         attempts += 1
         if attempts in (1, 3):
@@ -151,6 +277,17 @@ async def test_blacklist_bounds_initial_and_refresh_reads_and_polls_again(monkey
 
 
 def test_short_blacklist_lifetime_leaves_time_for_snapshot_read(tmp_path):
+    """Verify that short blacklist lifetime leaves time for snapshot read.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     app = Application(Settings(local_directory=tmp_path, blacklist_max_stale_seconds=10))
     policy = app.state.blacklist
     assert 0 < policy.refresh_seconds + policy.read_timeout_seconds < 10
@@ -159,6 +296,19 @@ def test_short_blacklist_lifetime_leaves_time_for_snapshot_read(tmp_path):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("stall", ["drain", "read", "close"])
 async def test_scanner_deadline_includes_transport_close_and_recovers(tmp_path, monkeypatch, stall):
+    """Verify that scanner deadline includes transport close and recovers.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        stall (Any): Test fixture for stall.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     blocked = asyncio.Event()
     scanner = DocumentScanner(tmp_path / "socket", timeout=0.02)
     writer = Mock(
@@ -170,6 +320,17 @@ async def test_scanner_deadline_includes_transport_close_and_recovers(tmp_path, 
     if stall == "read":
 
         async def stalled_read(*_):
+            """Process stalled read.
+
+            Args:
+                _ (tuple): _.
+
+            Returns:
+                None.
+
+            Raises:
+                None.
+            """
             await blocked.wait()
 
         reader.readuntil.side_effect = stalled_read
@@ -188,6 +349,17 @@ async def test_scanner_deadline_includes_transport_close_and_recovers(tmp_path, 
 
 @pytest.mark.asyncio
 async def test_login_is_public_for_configured_path_and_method_only():
+    """Verify that login is public for configured path and method only.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     protected = APIDefinition.DOCUMENT_UPLOAD
     login = protected.model_copy(update={"agent_access": APIAgentAccess.LOGIN})
     path = login.url.format(urn=uuid4())
@@ -203,14 +375,49 @@ async def test_login_is_public_for_configured_path_and_method_only():
 @pytest.mark.asyncio
 async def test_mounted_upload_concurrency_rejects_before_body_read_and_releases(tmp_path, monkeypatch):
     # Mounted upload rules override the generic file limit.
+    """Verify that mounted upload concurrency rejects before body read and releases.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.setenv("PAYLOAD_MAX_FILE_BYTES", "1")
     entered, release = asyncio.Event(), asyncio.Event()
 
     async def pause_upload(*args, **kwargs):
+        """Process pause upload.
+
+        Args:
+            args (tuple): Additional positional arguments.
+            kwargs (dict): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         entered.set()
         await release.wait()
 
     async def unread_body():
+        """Return unread body.
+
+        Args:
+            None.
+
+        Returns:
+            Iterator: Values yielded during unread body.
+
+        Raises:
+            None.
+        """
         pytest.fail("A rejected upload must not read the multipart body")
         yield b""
 
@@ -223,6 +430,17 @@ async def test_mounted_upload_concurrency_rejects_before_body_read_and_releases(
     async with running(app, "/mounted") as client:
 
         async def forbidden():
+            """Process forbidden.
+
+            Args:
+                None.
+
+            Returns:
+                None.
+
+            Raises:
+                None.
+            """
             token = app.state.jwt.create_access_token("user", user_type_code="USER")
             response = await client.post(
                 path.format(urn=uuid4()),
@@ -257,6 +475,17 @@ async def test_mounted_upload_concurrency_rejects_before_body_read_and_releases(
 
 @pytest.mark.asyncio
 async def test_dependency_failures_affect_readiness_only(tmp_path):
+    """Verify that dependency failures affect readiness only.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     storage = AsyncMock()
     storage.ready.side_effect = [False, True, True]
     records = AsyncMock()
@@ -273,6 +502,18 @@ async def test_dependency_failures_affect_readiness_only(tmp_path):
 
 @pytest.mark.asyncio
 async def test_shutdown_closes_remaining_clients_when_one_disconnect_fails(tmp_path, monkeypatch):
+    """Verify that shutdown closes remaining clients when one disconnect fails.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     settings = Settings(
         local_directory=tmp_path,
         bucket="documents",
@@ -283,10 +524,10 @@ async def test_shutdown_closes_remaining_clients_when_one_disconnect_fails(tmp_p
     mongo = AsyncMock()
     mongo.disconnect.side_effect = RuntimeError("disconnect failed")
     postgres, storage, rate = AsyncMock(), AsyncMock(), AsyncMock()
-    monkeypatch.setattr("app.MongoDatabaseUtility", Mock(return_value=mongo))
+    monkeypatch.setitem(UtilityFactory.options(), "mongo_database", Mock(return_value=mongo))
     monkeypatch.setattr("app.BlacklistRepository.list", AsyncMock(return_value=[]))
-    monkeypatch.setattr("app.PostgresDatabaseUtility", Mock(return_value=postgres))
-    monkeypatch.setattr("app.S3StorageUtility", Mock(return_value=storage))
+    monkeypatch.setitem(UtilityFactory.options(), "postgres_database", Mock(return_value=postgres))
+    monkeypatch.setitem(UtilityFactory.options(), "storage_s3", Mock(return_value=storage))
     monkeypatch.setattr("app.Redis.from_url", Mock(return_value=rate))
     app = Application(settings)
     with pytest.raises(RuntimeError, match="disconnect failed"):
@@ -300,6 +541,18 @@ async def test_shutdown_closes_remaining_clients_when_one_disconnect_fails(tmp_p
 
 @pytest.mark.asyncio
 async def test_rate_limit_exempts_probes_and_resets_after_window(tmp_path, monkeypatch):
+    """Verify that rate limit exempts probes and resets after window.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     now = 100
     monkeypatch.setattr("middlewares.access.rate_limit.time", SimpleNamespace(monotonic=lambda: now))
     limit = RateLimitDTO(requests=1, window_seconds=60)
@@ -323,22 +576,78 @@ async def test_rate_limit_exempts_probes_and_resets_after_window(tmp_path, monke
 
 @pytest.mark.asyncio
 async def test_brotli_negotiation_through_complete_middleware_stack(tmp_path):
+    """Verify that brotli negotiation through complete middleware stack.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     app = Application(Settings(local_directory=tmp_path))
     payload = b"compressible text " * 512
 
     @app.get("/buffered")
     async def buffered():
+        """Return buffered.
+
+        Args:
+            None.
+
+        Returns:
+            PlainTextResponse: Buffered result.
+
+        Raises:
+            None.
+        """
         return PlainTextResponse(payload, headers={"etag": '"example"'})
 
     @app.get("/cookie")
     async def cookie():
+        """Return cookie.
+
+        Args:
+            None.
+
+        Returns:
+            Any: Response returned to the caller.
+
+        Raises:
+            None.
+        """
         response = PlainTextResponse(payload)
         response.set_cookie("session", "test")
         return response
 
     @app.get("/stream")
     async def stream():
+        """Return stream.
+
+        Args:
+            None.
+
+        Returns:
+            StreamingResponse: Stream result.
+
+        Raises:
+            None.
+        """
+
         async def chunks():
+            """Return chunks.
+
+            Args:
+                None.
+
+            Returns:
+                Iterator: Values yielded during chunks.
+
+            Raises:
+                None.
+            """
             yield payload
             yield payload
 
@@ -368,12 +677,34 @@ async def test_brotli_negotiation_through_complete_middleware_stack(tmp_path):
 
 @pytest.mark.asyncio
 async def test_unhandled_failure_preserves_correlation_and_redacts_logs(tmp_path):
+    """Verify that unhandled failure preserves correlation and redacts logs.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     from startup import logger
 
     app = Application(Settings(local_directory=tmp_path))
 
     @app.get("/failure/{identifier}")
     async def fail(identifier: str):
+        """Process fail.
+
+        Args:
+            identifier (str): Identifier.
+
+        Returns:
+            None.
+
+        Raises:
+            RuntimeError: Private details about identifier.
+        """
         raise RuntimeError(f"private details about {identifier}")
 
     logs = []
@@ -395,6 +726,18 @@ async def test_unhandled_failure_preserves_correlation_and_redacts_logs(tmp_path
 
 @pytest.mark.asyncio
 async def test_shutdown_retries_owned_redis_clients_once(tmp_path, monkeypatch):
+    """Verify that shutdown retries owned redis clients once.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     from redis.exceptions import TimeoutError as RedisTimeout
 
     cache, rate = AsyncMock(), AsyncMock()
@@ -413,6 +756,18 @@ async def test_shutdown_retries_owned_redis_clients_once(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_persistent_redis_close_timeout_surfaces_after_cleanup(tmp_path, monkeypatch):
+    """Verify that persistent redis close timeout surfaces after cleanup.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     from redis.exceptions import TimeoutError as RedisTimeout
 
     rate = AsyncMock()

@@ -1,4 +1,26 @@
-"""Check ordered import blocks in repository Python sources, including local imports."""
+"""Check ordered import blocks in repository Python sources, including local imports.
+
+Run python -m scripts.check_imports from the repository root.
+
+Class:
+    None.
+
+Method:
+    sort_key(node, local) (tuple): Order imports by group, module and imported names.
+    blocks(tree) (Iterator): Find contiguous import groups within each Python scope.
+    ordered(source, local) (Any): Reorder import statements without moving them across executable code.
+    main() (int): Run the check imports command using the supplied command-line options.
+
+Var:
+    ROOT (Any): Named value for root.
+    IMPORTS (tuple): Named value for imports.
+
+Example:
+    >>> from scripts.check_imports import sort_key
+    >>> from inspect import signature
+    >>> 'node' in signature(sort_key).parameters
+    True
+"""
 
 import argparse
 import ast
@@ -11,6 +33,18 @@ IMPORTS = (ast.Import, ast.ImportFrom)
 
 
 def sort_key(node, local):
+    """Order imports by group, module and imported names.
+
+    Args:
+        node (Any): Node.
+        local (Any): Local.
+
+    Returns:
+        tuple: Sort key result.
+
+    Raises:
+        None.
+    """
     if isinstance(node, ast.Import):
         return (0, 0, node.names[0].name, ast.unparse(node))
     module = "." * node.level + (node.module or "")
@@ -28,6 +62,17 @@ def sort_key(node, local):
 
 def blocks(tree):
     # Preserve scope and runtime order across executable code, guards and exception handlers.
+    """Find contiguous import groups within each Python scope.
+
+    Args:
+        tree (Any): Tree.
+
+    Returns:
+        Iterator: Values yielded during blocks.
+
+    Raises:
+        None.
+    """
     for parent in ast.walk(tree):
         for _, body in ast.iter_fields(parent):
             if not isinstance(body, list):
@@ -44,6 +89,18 @@ def blocks(tree):
 
 
 def ordered(source, local):
+    """Reorder import statements without moving them across executable code.
+
+    Args:
+        source (str): Source snapshot or input from which records are derived.
+        local (Any): Local.
+
+    Returns:
+        Any: Ordered result.
+
+    Raises:
+        ValueError: Use one import statement per line at line node.lineno.
+    """
     lines = source.splitlines(keepends=True)
     tree = ast.parse(source)
     for block in sorted(blocks(tree), key=lambda b: b[0].lineno, reverse=True):
@@ -79,7 +136,18 @@ def ordered(source, local):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Run the check imports command using the supplied command-line options.
+
+    Args:
+        None.
+
+    Returns:
+        int: Main result.
+
+    Raises:
+        SystemExit: Path: exc.
+    """
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("--fix", action="store_true")
     args = parser.parse_args()
     paths = (

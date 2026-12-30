@@ -1,3 +1,23 @@
+"""Apply conditional cache policy to the request lifecycle.
+
+Import ConditionalCacheMiddleware from middlewares.response.cache. Install the middleware through the application middleware factory.
+
+Class:
+    ConditionalCacheMiddleware: Apply conditional cache policy to the request lifecycle.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from middlewares.response.cache import ConditionalCacheMiddleware
+    >>> from inspect import signature
+    >>> 'request' in signature(ConditionalCacheMiddleware.dispatch).parameters
+    True
+"""
+
 import hashlib
 import time
 from collections import OrderedDict
@@ -11,6 +31,24 @@ from middlewares.response.abstraction import IResponseMiddleware
 
 
 class ConditionalCacheMiddleware(IResponseMiddleware):
+    """Apply conditional cache policy to the request lifecycle.
+
+    Attributes:
+        max_age (float): Max age.
+        max_entries (int): Max entries.
+        max_body_bytes (int): Max body bytes.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        dispatch(request, call_next) (Any): Dispatch conditional cache middleware.
+
+    Example:
+        >>> from middlewares.response.cache import ConditionalCacheMiddleware
+        >>> from inspect import signature
+        >>> 'request' in signature(ConditionalCacheMiddleware.dispatch).parameters
+        True
+    """
+
     def __init__(
         self,
         app: Any,
@@ -20,6 +58,22 @@ class ConditionalCacheMiddleware(IResponseMiddleware):
         *args: Any,
         **kwargs: Any,
     ) -> None:
+        """Initialize ConditionalCacheMiddleware.
+
+        Args:
+            app (Any): Application that owns the request lifecycle.
+            max_age (float): Max age.
+            max_entries (int): Max entries.
+            max_body_bytes (int): Max body bytes.
+            args (Any): Additional positional arguments.
+            kwargs (Any): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         super().__init__(app, *args, **kwargs)
         self.max_age = max_age
         self.max_entries = max_entries
@@ -27,6 +81,18 @@ class ConditionalCacheMiddleware(IResponseMiddleware):
         self._entries: OrderedDict[tuple[str, ...], tuple[float, bytes, dict[str, str]]] = OrderedDict()
 
     async def dispatch(self, request: Any, call_next: Any) -> Any:
+        """Dispatch conditional cache middleware.
+
+        Args:
+            request (Any): Incoming request and its scoped state.
+            call_next (Any): Next handler in the middleware chain.
+
+        Returns:
+            Any: Dispatch result for ConditionalCacheMiddleware.
+
+        Raises:
+            None.
+        """
         if request.method not in {HTTPMethod.GET, HTTPMethod.HEAD, HTTPMethod.OPTIONS}:
             response = await call_next(request)
             self._invalidate(request.url.path)
@@ -62,6 +128,17 @@ class ConditionalCacheMiddleware(IResponseMiddleware):
         return self._respond(request, body, headers)
 
     def _cacheable(self, response: Any) -> bool:
+        """Return cacheable for ConditionalCacheMiddleware.
+
+        Args:
+            response (Any): Response sent to the caller.
+
+        Returns:
+            bool: Whether the cacheable check succeeds.
+
+        Raises:
+            None.
+        """
         control = response.headers.get("cache-control", "")
         length = response.headers.get("content-length", "")
         # A missing length means a streamed response, which must not be buffered.
@@ -76,6 +153,19 @@ class ConditionalCacheMiddleware(IResponseMiddleware):
 
     @staticmethod
     def _respond(request: Any, body: bytes, headers: dict[str, str]) -> Response:
+        """Respond conditional cache middleware.
+
+        Args:
+            request (Any): Incoming request and its scoped state.
+            body (bytes): Payload supplied by the caller.
+            headers (dict[str, str]): Header values for the exchange.
+
+        Returns:
+            Response: Respond result for ConditionalCacheMiddleware.
+
+        Raises:
+            None.
+        """
         wanted = [
             tag.strip().removeprefix("W/") for tag in request.headers.get("if-none-match", "").split(",")
         ]
@@ -86,6 +176,17 @@ class ConditionalCacheMiddleware(IResponseMiddleware):
         return Response(body, headers=headers)
 
     def _invalidate(self, path: str) -> None:
+        """Invalidate conditional cache middleware.
+
+        Args:
+            path (str): Location of the target resource.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         path = path.rstrip("/")
         for key in list(self._entries):
             cached = key[0].rstrip("/")
@@ -95,4 +196,15 @@ class ConditionalCacheMiddleware(IResponseMiddleware):
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return type(self).__name__

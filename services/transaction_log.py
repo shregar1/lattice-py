@@ -1,3 +1,22 @@
+"""Define transaction log writer behavior for IService.
+
+Import TransactionLogWriter from services.transaction_log. Resolve the service through its dependency provider before invoking business operations.
+
+Class:
+    TransactionLogWriter: Define transaction log writer behavior for IService.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from services.transaction_log import TransactionLogWriter
+    >>> hasattr(TransactionLogWriter, "MAX_QUEUED")
+    True
+"""
+
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -10,16 +29,57 @@ from utilities.metrics import increment
 
 
 class TransactionLogWriter(IService):
+    """Define transaction log writer behavior for IService.
+
+    Attributes:
+        MAX_QUEUED (int): Named value for max queued.
+        MAX_BATCH (int): Named value for max batch.
+        STOP_SECONDS (int): Named value for stop seconds.
+        repository (MiddlewareLogRepository): Data access implementation for this operation.
+        queue (asyncio.Queue[dict[str, Any] | None] | None): Queue.
+
+    Methods:
+        running() (AsyncIterator[None]): Return running for TransactionLogWriter.
+        record(event) (None): Record transaction log writer.
+
+    Example:
+        >>> from services.transaction_log import TransactionLogWriter
+        >>> hasattr(TransactionLogWriter, "MAX_QUEUED")
+        True
+    """
+
     MAX_QUEUED = 2000
     MAX_BATCH = 100
     STOP_SECONDS = 5
 
     def __init__(self, repository: MiddlewareLogRepository) -> None:
+        """Initialize TransactionLogWriter with repository.
+
+        Args:
+            repository (MiddlewareLogRepository): Data access implementation for this operation.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.repository = repository
         self.queue: asyncio.Queue[dict[str, Any] | None] | None = None
 
     @asynccontextmanager
     async def running(self) -> AsyncIterator[None]:
+        """Return running for TransactionLogWriter.
+
+        Args:
+            None.
+
+        Returns:
+            AsyncIterator[None]: Values yielded during running.
+
+        Raises:
+            None.
+        """
         queue = asyncio.Queue(self.MAX_QUEUED)
         self.queue = queue
         task = asyncio.create_task(self._run(queue))
@@ -40,6 +100,17 @@ class TransactionLogWriter(IService):
                 await asyncio.gather(task, return_exceptions=True)
 
     def record(self, event: dict[str, Any]) -> None:
+        """Record transaction log writer.
+
+        Args:
+            event (dict[str, Any]): Event.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         if self.queue is None:
             increment("transaction_log_drops")
             logger.warning("Transaction log worker is offline, dropped one entry")
@@ -51,6 +122,17 @@ class TransactionLogWriter(IService):
             logger.warning("Transaction log queue full, dropped one entry")
 
     async def _run(self, queue: asyncio.Queue[dict[str, Any] | None]) -> None:
+        """Run transaction log writer.
+
+        Args:
+            queue (asyncio.Queue[dict[str, Any] | None]): Queue.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         while True:
             first = await queue.get()
             if first is None:

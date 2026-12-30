@@ -1,4 +1,19 @@
-"""After a wheel install, run with python -I scripts/smoke_wheel.py."""
+"""After a wheel install, run with python -I scripts/smoke_wheel.py.
+
+Run python -m scripts.smoke_wheel from the repository root.
+
+Class:
+    None.
+
+Method:
+    main() (None): Run the smoke wheel command using the supplied command-line options.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
 
 import migrations
 from importlib.metadata import distribution
@@ -9,6 +24,17 @@ from scripts import agent_key
 
 
 def main() -> None:
+    """Run the smoke wheel command using the supplied command-line options.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        RuntimeError: Path did not come from the installed package. A required migration is missing from the wheel. MCP could not render its packaged sign-in page.
+    """
     wheel = distribution("lattice-py")
     for module in (sign_in, agent_key):
         path = module.__name__.replace(".", "/") + ".py"

@@ -1,3 +1,26 @@
+"""Provide uploads document utilities operations.
+
+Import safe_document_filename, read_document_bytes, verify_document_type from utilities.document.uploads.
+
+Class:
+    None.
+
+Method:
+    safe_document_filename(filename) (str): Return safe document filename.
+    read_document_bytes(file, maximum=...) (bytes): Read document bytes.
+    verify_document_type(data, filename, *, allow_legacy_word=False) (str): Verify document type.
+
+Var:
+    MAX_WORD_ARCHIVE_BYTES (Any): Named value for max word archive bytes.
+    MAX_WORD_ARCHIVE_ENTRIES (int): Named value for max word archive entries.
+
+Example:
+    >>> from utilities.document.uploads import safe_document_filename
+    >>> from inspect import signature
+    >>> 'filename' in signature(safe_document_filename).parameters
+    True
+"""
+
 import re
 import zlib
 from io import BytesIO
@@ -5,7 +28,8 @@ from pathlib import PurePath
 from zipfile import BadZipFile, ZipFile
 
 from constants.api.size import DOCUMENT_MAX_BYTES as MAX_DOCUMENT_BYTES
-from exceptions.http import BadInputException, PayloadTooLargeException
+from dependencies.exception import ExceptionDependency
+from exceptions.app import BadInputException, PayloadTooLargeException
 
 MAX_WORD_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_WORD_ARCHIVE_ENTRIES = 256
@@ -20,28 +44,63 @@ _DOCUMENT_TYPES = {
 
 
 def safe_document_filename(filename: str | None) -> str:
+    """Return safe document filename.
+
+    Args:
+        filename (str | None): Name of the file being processed.
+
+    Returns:
+        str: Filename returned to the caller.
+
+    Raises:
+        BadInputException: Use a valid document filename.
+    """
     filename = (filename or "").strip().replace("\\", "/").rsplit("/", 1)[-1].strip()
     if not filename or len(filename) > 255 or any(not char.isprintable() for char in filename):
-        raise BadInputException("Use a valid document filename")
+        raise ExceptionDependency.create(BadInputException, "Use a valid document filename")
     return filename
 
 
 async def read_document_bytes(file, maximum: int = MAX_DOCUMENT_BYTES) -> bytes:
     # The multipart framework may already have buffered the request. Bound
     # the extra handler read and keep a separate ingress request-body limit.
+    """Read document bytes.
+
+    Args:
+        file (Any): File supplied for processing.
+        maximum (int): Maximum.
+
+    Returns:
+        bytes: Data returned to the caller.
+
+    Raises:
+        PayloadTooLargeException: File exceeds the upload limit.
+        BadInputException: File is empty.
+    """
     size = getattr(file, "size", None)
     if isinstance(size, int) and size > maximum:
-        raise PayloadTooLargeException("File exceeds the upload limit")
+        raise ExceptionDependency.create(PayloadTooLargeException, "File exceeds the upload limit")
     data = await file.read(maximum + 1)
     if len(data) > maximum:
-        raise PayloadTooLargeException("File exceeds the upload limit")
+        raise ExceptionDependency.create(PayloadTooLargeException, "File exceeds the upload limit")
     if not data:
-        raise BadInputException("File is empty")
+        raise ExceptionDependency.create(BadInputException, "File is empty")
     return data
 
 
 def _has_plain_xml(archive: ZipFile) -> bool:
     # Word never writes a document type. One could pull in other files or grow without end.
+    """Return has plain xml.
+
+    Args:
+        archive (ZipFile): Archive.
+
+    Returns:
+        bool: Whether the has plain xml check succeeds.
+
+    Raises:
+        None.
+    """
     for item in archive.infolist():
         if item.filename.lower().endswith((".xml", ".rels")):
             text = archive.read(item).replace(b"\x00", b"").upper()
@@ -51,6 +110,19 @@ def _has_plain_xml(archive: ZipFile) -> bool:
 
 
 def verify_document_type(data: bytes, filename: str, *, allow_legacy_word: bool = False) -> str:
+    """Verify document type.
+
+    Args:
+        data (bytes): Input data for this operation.
+        filename (str): Name of the file being processed.
+        allow_legacy_word (bool): Whether allow legacy word applies.
+
+    Returns:
+        str: Verify document type result.
+
+    Raises:
+        BadInputException: Unsupported document or file content does not match its extension.
+    """
     suffix = PurePath(filename).suffix.lower()
     # Lightweight framing checks catch truncated uploads. They do not parse the whole document.
     if (
@@ -92,4 +164,6 @@ def verify_document_type(data: bytes, filename: str, *, allow_legacy_word: bool 
                     return _DOCUMENT_TYPES[suffix]
         except (BadZipFile, EOFError, RuntimeError, ValueError, zlib.error):
             pass
-    raise BadInputException("Unsupported document or file content does not match its extension")
+    raise ExceptionDependency.create(
+        BadInputException, "Unsupported document or file content does not match its extension"
+    )

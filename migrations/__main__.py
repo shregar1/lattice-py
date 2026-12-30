@@ -1,3 +1,21 @@
+"""Provide main migrations operations.
+
+Import migration_url, main from migrations.__main__.
+
+Class:
+    None.
+
+Method:
+    migration_url(migration, runtime, stage) (str): Validate both files without accepting missing values from the operator's environment.
+    main() (None): Run the main command using the supplied command-line options.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import argparse
 import asyncio
 import os
@@ -11,7 +29,19 @@ from utilities.database.target import postgres_target, postgres_url
 
 
 def migration_url(migration: Path, runtime: Path, stage: str) -> str:
-    """Validate both files without accepting missing values from the operator's environment."""
+    """Validate both files without accepting missing values from the operator's environment.
+
+    Args:
+        migration (Path): Migration.
+        runtime (Path): Runtime.
+        stage (str): Decorator that records start, completion and failure events.
+
+    Returns:
+        str: Migration url result.
+
+    Raises:
+        ValueError: Migration and runtime settings must identify the selected stage. Migration and runtime database targets must match.
+    """
     config = dotenv_values(migration, interpolate=False)
     host = dotenv_values(runtime, interpolate=False)
     if config.get("LATTICE_STAGE") != stage or host.get("LATTICE_STAGE") != stage:
@@ -24,6 +54,17 @@ def migration_url(migration: Path, runtime: Path, stage: str) -> str:
 
 
 async def main() -> None:
+    """Run the main command using the supplied command-line options.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     parser = argparse.ArgumentParser(description="Apply the released PostgreSQL migrations")
     parser.add_argument("--env-file", type=Path)
     parser.add_argument("--runtime-file", type=Path)

@@ -1,4 +1,22 @@
-"""Reject overlapping keyed uploads before parsing and scanning file bytes."""
+"""Reject overlapping keyed uploads before parsing and scanning file bytes.
+
+Import UploadClaims from utilities.document.claims.
+
+Class:
+    UploadClaims: Define upload claims behavior for IDocumentUtility.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from utilities.document.claims import UploadClaims
+    >>> from inspect import signature
+    >>> 'key' in signature(UploadClaims.hold).parameters
+    True
+"""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -7,13 +25,44 @@ from threading import Lock
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
-from exceptions.http import ConflictException, ServiceUnavailableException
+from dependencies.exception import ExceptionDependency
+from exceptions.app import ConflictException, ServiceUnavailableException
 from utilities.document.abstraction import IDocumentUtility
 from utilities.metrics import increment
 
 
 class UploadClaims(IDocumentUtility):
+    """Define upload claims behavior for IDocumentUtility.
+
+    Attributes:
+        client (Redis | None): Client used to communicate with the underlying service.
+        prefix (str): Prefix.
+        guard (Lock): Guard.
+        active (set[str]): Active.
+
+    Methods:
+        hold(key) (AsyncIterator[None]): Return hold for UploadClaims.
+
+    Example:
+        >>> from utilities.document.claims import UploadClaims
+        >>> from inspect import signature
+        >>> 'key' in signature(UploadClaims.hold).parameters
+        True
+    """
+
     def __init__(self, client: Redis | None = None, prefix: str = "lattice:"):
+        """Initialize UploadClaims with client, prefix.
+
+        Args:
+            client (Redis | None): Client used to communicate with the underlying service.
+            prefix (str): Prefix.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.client = client
         self.prefix = prefix
         self.guard = Lock()
@@ -21,11 +70,23 @@ class UploadClaims(IDocumentUtility):
 
     @asynccontextmanager
     async def hold(self, key: str) -> AsyncIterator[None]:
+        """Return hold for UploadClaims.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+
+        Returns:
+            AsyncIterator[None]: Values yielded during hold.
+
+        Raises:
+            ConflictException: When key in self.active evaluates to true. When not acquired evaluates to true.
+            ServiceUnavailableException: Upload coordination unavailable.
+        """
         busy = "Document upload in progress, retry with the same key"
         if self.client is None:
             with self.guard:
                 if key in self.active:
-                    raise ConflictException(busy)
+                    raise ExceptionDependency.create(ConflictException, busy)
                 self.active.add(key)
             try:
                 yield
@@ -40,9 +101,11 @@ class UploadClaims(IDocumentUtility):
         try:
             acquired = await lease.acquire()
         except RedisError as exc:
-            raise ServiceUnavailableException("Upload coordination unavailable") from exc
+            raise ExceptionDependency.create(
+                ServiceUnavailableException, "Upload coordination unavailable"
+            ) from exc
         if not acquired:
-            raise ConflictException(busy)
+            raise ExceptionDependency.create(ConflictException, busy)
         try:
             yield
         finally:

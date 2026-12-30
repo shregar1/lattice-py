@@ -1,3 +1,20 @@
+"""Define simulation behavior for ISimulationScript.
+
+Run python -m scripts.simulation.__main__ from the repository root.
+
+Class:
+    Simulation: Define simulation behavior for ISimulationScript.
+
+Method:
+    main() (int): Run the main command using the supplied command-line options.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,7 +29,30 @@ from utilities.simulation.client import SimulationClient
 
 
 class Simulation(ISimulationScript):
+    """Define simulation behavior for ISimulationScript.
+
+    Attributes:
+        None.
+
+    Methods:
+        run(*, strict=False) (int): Run the simulation operation.
+
+    Example:
+        None.
+    """
+
     def run(self, *, strict: bool = False) -> int:
+        """Run the simulation operation.
+
+        Args:
+            strict (bool): Strict.
+
+        Returns:
+            int: Outcome of the simulation operation.
+
+        Raises:
+            None.
+        """
         results: list[CaseResultDTO] = []
         # Never load deployment credentials, databases or object storage for examples.
         with TemporaryDirectory() as directory:
@@ -35,6 +75,17 @@ class Simulation(ISimulationScript):
 
 
 def main() -> int:
+    """Run the main command using the supplied command-line options.
+
+    Args:
+        None.
+
+    Returns:
+        int: Main result.
+
+    Raises:
+        None.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--strict", action="store_true", help="Fail on zero cases or missing operation coverage"

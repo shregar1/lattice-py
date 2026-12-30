@@ -1,3 +1,23 @@
+"""Provide reusable blacklist operations.
+
+Import BlacklistUtility from utilities.security.blacklist.
+
+Class:
+    BlacklistUtility: Provide reusable blacklist operations.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from utilities.security.blacklist import BlacklistUtility
+    >>> from inspect import signature
+    >>> 'repository' in signature(BlacklistUtility.start).parameters
+    True
+"""
+
 import asyncio
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -14,6 +34,30 @@ from utilities.security.abstraction import ISecurityUtility
 
 # Every block is held in memory, so a request never waits for MongoDB.
 class BlacklistUtility(ISecurityUtility):
+    """Provide reusable blacklist operations.
+
+    Attributes:
+        refresh_seconds (Any): Refresh seconds.
+        read_timeout_seconds (Any): Read timeout seconds.
+        max_stale_seconds (float): Max stale seconds.
+        repository (Any): Data access implementation for this operation.
+        loaded_at (datetime | None): Time the record was loaded.
+        ready (bool): Ready.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        start(repository) (None): Start blacklist utility.
+        stop() (None): Stop blacklist utility.
+        refresh() (None): Process refresh for BlacklistUtility.
+        is_blocked(entry_type, value) (bool): Check whether is blocked.
+
+    Example:
+        >>> from utilities.security.blacklist import BlacklistUtility
+        >>> from inspect import signature
+        >>> 'repository' in signature(BlacklistUtility.start).parameters
+        True
+    """
+
     def __init__(
         self,
         refresh_seconds: float = Blacklist.REFRESH_SECONDS,
@@ -22,6 +66,21 @@ class BlacklistUtility(ISecurityUtility):
         read_timeout_seconds: float = MongoSetting.TIMEOUT_MS / 1000,
         **kwargs: Any,
     ) -> None:
+        """Initialize BlacklistUtility.
+
+        Args:
+            refresh_seconds (float): Refresh seconds.
+            args (Any): Additional positional arguments.
+            max_stale_seconds (float): Max stale seconds.
+            read_timeout_seconds (float): Read timeout seconds.
+            kwargs (Any): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            ValueError: Blacklist intervals must be positive.
+        """
         super().__init__(*args, **kwargs)
         if min(refresh_seconds, read_timeout_seconds, max_stale_seconds) <= 0:
             raise ValueError("Blacklist intervals must be positive")
@@ -39,6 +98,17 @@ class BlacklistUtility(ISecurityUtility):
         self._networks: list[tuple[Any, datetime | None]] = []
 
     async def start(self, repository: Any) -> None:
+        """Start blacklist utility.
+
+        Args:
+            repository (Any): Data access implementation for this operation.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.repository = repository
         self.loaded_at = None
         self._loaded_monotonic = None
@@ -48,9 +118,31 @@ class BlacklistUtility(ISecurityUtility):
 
     @property
     def ready(self) -> bool:
+        """Return ready for BlacklistUtility.
+
+        Args:
+            None.
+
+        Returns:
+            bool: Whether the ready check succeeds.
+
+        Raises:
+            None.
+        """
         return self.repository is None or (self._loaded_monotonic is not None and not self._is_stale())
 
     def _is_stale(self) -> bool:
+        """Return is stale for BlacklistUtility.
+
+        Args:
+            None.
+
+        Returns:
+            bool: Whether the is stale check succeeds.
+
+        Raises:
+            None.
+        """
         if self._loaded_monotonic is None or monotonic() - self._loaded_monotonic < self.max_stale_seconds:
             return False
         if not self._stale_reported:
@@ -60,11 +152,33 @@ class BlacklistUtility(ISecurityUtility):
         return True
 
     async def _poll(self) -> None:
+        """Process poll for BlacklistUtility.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         while True:
             await asyncio.sleep(self.refresh_seconds)
             await self.refresh()
 
     async def stop(self) -> None:
+        """Stop blacklist utility.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         if self._task is not None:
             self._task.cancel()
             with suppress(asyncio.CancelledError):
@@ -72,6 +186,17 @@ class BlacklistUtility(ISecurityUtility):
             self._task = None
 
     async def refresh(self) -> None:
+        """Process refresh for BlacklistUtility.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         try:
             # Bound the whole snapshot, including all cursor batches.
             async with asyncio.timeout(self.read_timeout_seconds):
@@ -94,6 +219,18 @@ class BlacklistUtility(ISecurityUtility):
         logger.debug(f"Blacklist refreshed at {self.loaded_at}")
 
     def is_blocked(self, entry_type: str, value: Any) -> bool:
+        """Check whether is blocked.
+
+        Args:
+            entry_type (str): Entry type.
+            value (Any): Value to process.
+
+        Returns:
+            bool: Whether the blocked condition holds.
+
+        Raises:
+            None.
+        """
         if value is None or value == "":
             return False
         if entry_type == BlacklistType.IP:
@@ -101,6 +238,17 @@ class BlacklistUtility(ISecurityUtility):
         return self._is_listed(entry_type, str(value))
 
     def _is_ip_blocked(self, value: str) -> bool:
+        """Return is ip blocked for BlacklistUtility.
+
+        Args:
+            value (str): Value to process.
+
+        Returns:
+            bool: Whether the is ip blocked check succeeds.
+
+        Raises:
+            None.
+        """
         try:
             address = ip_address(value)
         except ValueError:
@@ -111,13 +259,47 @@ class BlacklistUtility(ISecurityUtility):
         )
 
     def _is_listed(self, entry_type: str, value: str) -> bool:
+        """Return is listed for BlacklistUtility.
+
+        Args:
+            entry_type (str): Entry type.
+            value (str): Value to process.
+
+        Returns:
+            bool: Whether the is listed check succeeds.
+
+        Raises:
+            None.
+        """
         key = (entry_type, value)
         return key in self._values and self._is_active(self._values[key])
 
     @staticmethod
     def _is_active(expires_at: datetime | None) -> bool:
+        """Return is active for BlacklistUtility.
+
+        Args:
+            expires_at (datetime | None): Time the record was expires.
+
+        Returns:
+            bool: Whether the is active check succeeds.
+
+        Raises:
+            None.
+        """
         return expires_at is None or expires_at > datetime.now(UTC)
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return "BlacklistUtility"

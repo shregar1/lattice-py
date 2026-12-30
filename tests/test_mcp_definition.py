@@ -1,3 +1,20 @@
+"""Test mcp definition behavior.
+
+Run these cases with python -m pytest tests/test_mcp_definition.py.
+
+Class:
+    None.
+
+Method:
+    test_mcp_definitions_preserve_api_metadata() (None): Verify that mcp definitions preserve api metadata.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 from constants.api.agent_action import AgentAction
 from constants.api.definition.metadata import DOCUMENT_METADATA
 from constants.mcp_definition import MCPDefinition
@@ -6,6 +23,17 @@ from mcp_server.tools import ToolCatalog
 
 
 def test_mcp_definitions_preserve_api_metadata():
+    """Verify that mcp definitions preserve api metadata.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     apis = [DOCUMENT_METADATA]
     assert apis
     for api in apis:

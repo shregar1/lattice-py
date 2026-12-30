@@ -1,3 +1,37 @@
+"""Test deployment behavior.
+
+Run these cases with python -m pytest tests/test_deployment.py.
+
+Class:
+    None.
+
+Method:
+    candidate(root, name) (Any): Return candidate.
+    staging_host(tmp_path, monkeypatch) (None): Process staging host.
+    test_activation_failure_restores_last_release(tmp_path, monkeypatch, stage, staging_host) (None): Verify that activation failure restores last release.
+    test_checksum_mismatch_never_installs(tmp_path, monkeypatch) (None): Verify that checksum mismatch never installs.
+    test_production_preflight_requires_explicit_settings(monkeypatch) (None): Verify that production preflight requires explicit settings.
+    test_staging_checks_refuse_live_host_or_plaintext(monkeypatch) (None): Verify that staging checks refuse live host or plaintext.
+    test_bad_readback_still_cleans_up_temporary_object() (None): Verify that bad readback still cleans up temporary object.
+    test_release_rejects_self_consistent_bundle_with_wrong_external_digest(tmp_path, monkeypatch) (None): Verify that release rejects self consistent bundle with wrong external digest.
+    test_rollback_refuses_stage_mismatch_before_switch(tmp_path, monkeypatch, staging_host) (None): Verify that rollback refuses stage mismatch before switch.
+    test_bundle_without_the_mcp_requirements_never_installs(tmp_path, monkeypatch) (None): Verify that bundle without the mcp requirements never installs.
+    test_mcp_activation_checks_stage_and_restores_last_release(tmp_path, monkeypatch, healthy) (None): Verify that mcp activation checks stage and restores last release.
+    test_mcp_service_runs_the_managed_release() (None): Verify that mcp service runs the managed release.
+    test_running_service_must_be_active_after_check(tmp_path, monkeypatch) (None): Verify that running service must be active after check.
+    test_ready_exposes_boot_identity_only_to_authorized_checks(monkeypatch, tmp_path) (None): Verify that ready exposes boot identity only to authorized checks.
+    test_missing_identity_stops_staging_before_credentials_or_writes(monkeypatch, tmp_path) (None): Verify that missing identity stops staging before credentials or writes.
+    test_running_checks_loopback_and_prefixed_ingress_without_proxy_or_redirects(monkeypatch) (None): Verify that running checks loopback and prefixed ingress without proxy or redirects.
+    test_release_rejects_missing_protections(monkeypatch, policy, cache) (None): Verify that release rejects missing protections.
+    test_proxy_sets_one_transport_policy_even_on_errors() (None): Verify that proxy sets one transport policy even on errors.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import httpx
 import pytest
 from hashlib import sha256
@@ -12,6 +46,18 @@ from utilities.hmac import DeviceHMAC
 
 
 def candidate(root: Path, name: str):
+    """Return candidate.
+
+    Args:
+        root (Path): Base directory for related files.
+        name (str): Name that identifies the requested item.
+
+    Returns:
+        Any: Destination returned to the caller.
+
+    Raises:
+        None.
+    """
     destination = root / name
     (destination / "bin").mkdir(parents=True)
     (destination / "bin/python").touch()
@@ -21,12 +67,38 @@ def candidate(root: Path, name: str):
 
 @pytest.fixture
 def staging_host(tmp_path, monkeypatch):
+    """Process staging host.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.setattr(release, "CONFIG", tmp_path)
     (tmp_path / "runtime.env").write_text("LATTICE_STAGE=staging\n")
 
 
 @pytest.mark.parametrize("stage", ["restart", "smoke", "success"])
 def test_activation_failure_restores_last_release(tmp_path, monkeypatch, stage, staging_host):
+    """Verify that activation failure restores last release.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        stage (Callable): Decorator that records start, completion and failure events.
+        staging_host (Any): Test fixture for staging host.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     old = candidate(tmp_path, "old")
     new = candidate(tmp_path, "new")
     current = tmp_path / "current"
@@ -34,12 +106,35 @@ def test_activation_failure_restores_last_release(tmp_path, monkeypatch, stage, 
     events = []
 
     def restart(installed, target_stage):
+        """Process restart.
+
+        Args:
+            installed (Any): Installed.
+            target_stage (Any): Target stage.
+
+        Returns:
+            None.
+
+        Raises:
+            RuntimeError: Unavailable.
+        """
         assert installed == current.resolve() and target_stage == "staging"
         events.append(current.resolve())
         if stage == "restart" and current.resolve() == new:
             raise RuntimeError("unavailable")
 
     def smoke():
+        """Process smoke.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            RuntimeError: Bad release.
+        """
         if stage == "smoke":
             raise RuntimeError("bad release")
 
@@ -57,6 +152,18 @@ def test_activation_failure_restores_last_release(tmp_path, monkeypatch, stage, 
 
 
 def test_checksum_mismatch_never_installs(tmp_path, monkeypatch):
+    """Verify that checksum mismatch never installs.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     installer = Mock()
     monkeypatch.setattr(release, "run", installer)
     for file in ["lattice_py-0.1-py3-none-any.whl", "SHA256SUMS", "requirements.txt", "requirements-mcp.txt"]:
@@ -67,6 +174,17 @@ def test_checksum_mismatch_never_installs(tmp_path, monkeypatch):
 
 
 def test_production_preflight_requires_explicit_settings(monkeypatch):
+    """Verify that production preflight requires explicit settings.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.setenv("LATTICE_ENV", "development")
     with pytest.raises(RuntimeError, match="production"):
         production_settings()
@@ -92,6 +210,17 @@ def test_production_preflight_requires_explicit_settings(monkeypatch):
 
 
 def test_staging_checks_refuse_live_host_or_plaintext(monkeypatch):
+    """Verify that staging checks refuse live host or plaintext.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.setenv("LATTICE_STAGE", "production")
     with pytest.raises(RuntimeError, match="staging"):
         staging_url()
@@ -109,6 +238,17 @@ def test_staging_checks_refuse_live_host_or_plaintext(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_bad_readback_still_cleans_up_temporary_object():
+    """Verify that bad readback still cleans up temporary object.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     storage = AsyncMock()
     storage.download_bytes.return_value = b"invalid"
     with pytest.raises(RuntimeError, match="mismatch"):
@@ -119,6 +259,18 @@ async def test_bad_readback_still_cleans_up_temporary_object():
 
 
 def test_release_rejects_self_consistent_bundle_with_wrong_external_digest(tmp_path, monkeypatch):
+    """Verify that release rejects self consistent bundle with wrong external digest.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     installer = Mock()
     monkeypatch.setattr(release, "run", installer)
     files = ["lattice_py-0.1-py3-none-any.whl", "requirements.txt", "requirements-mcp.txt"]
@@ -132,6 +284,19 @@ def test_release_rejects_self_consistent_bundle_with_wrong_external_digest(tmp_p
 
 
 def test_rollback_refuses_stage_mismatch_before_switch(tmp_path, monkeypatch, staging_host):
+    """Verify that rollback refuses stage mismatch before switch.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        staging_host (Any): Test fixture for staging host.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     old = candidate(tmp_path, "old")
     new = candidate(tmp_path, "new")
     current = tmp_path / "current"
@@ -152,6 +317,18 @@ def test_rollback_refuses_stage_mismatch_before_switch(tmp_path, monkeypatch, st
 
 
 def test_bundle_without_the_mcp_requirements_never_installs(tmp_path, monkeypatch):
+    """Verify that bundle without the mcp requirements never installs.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     installer = Mock()
     monkeypatch.setattr(release, "run", installer)
     files = ["lattice_py-0.1-py3-none-any.whl", "requirements.txt"]
@@ -167,6 +344,19 @@ def test_bundle_without_the_mcp_requirements_never_installs(tmp_path, monkeypatc
 
 @pytest.mark.parametrize("healthy", [True, False])
 def test_mcp_activation_checks_stage_and_restores_last_release(tmp_path, monkeypatch, healthy):
+    """Verify that mcp activation checks stage and restores last release.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        healthy (Any): Test fixture for healthy.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.setattr(release, "CONFIG", tmp_path)
     (tmp_path / "mcp.env").write_text("LATTICE_STAGE=staging\nMCP_PORT=8123\n")
     assert release.mcp_health_url() == "http://127.0.0.1:8123/health"
@@ -177,6 +367,17 @@ def test_mcp_activation_checks_stage_and_restores_last_release(tmp_path, monkeyp
     started = []
 
     def start(installed):
+        """Start test deployment.
+
+        Args:
+            installed (Any): Installed.
+
+        Returns:
+            None.
+
+        Raises:
+            RuntimeError: MCP worker failed its health check.
+        """
         assert installed == current.resolve()
         started.append(installed)
         if not healthy and installed == new:
@@ -197,12 +398,35 @@ def test_mcp_activation_checks_stage_and_restores_last_release(tmp_path, monkeyp
 
 
 def test_mcp_service_runs_the_managed_release():
+    """Verify that mcp service runs the managed release.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     unit = (Path(__file__).resolve().parents[1] / "deploy" / "lattice-mcp.service").read_text()
     assert "ExecStart=/srv/lattice-mcp/current/bin/python -I -m mcp_server\n" in unit
     assert "EnvironmentFile=/etc/lattice/mcp.env\n" in unit and "User=lattice-mcp\n" in unit
 
 
 def test_running_service_must_be_active_after_check(tmp_path, monkeypatch):
+    """Verify that running service must be active after check.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     run = Mock()
     verify = Mock()
     monkeypatch.setattr(release, "run", run)
@@ -214,6 +438,18 @@ def test_running_service_must_be_active_after_check(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_ready_exposes_boot_identity_only_to_authorized_checks(monkeypatch, tmp_path):
+    """Verify that ready exposes boot identity only to authorized checks.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     settings = Settings(metrics_token="m" * 40, local_directory=tmp_path)
     monkeypatch.setattr(verify_release, "production_settings", lambda: settings)
     monkeypatch.setattr(verify_release, "installed_digest", lambda: "a" * 64)
@@ -243,6 +479,18 @@ async def test_ready_exposes_boot_identity_only_to_authorized_checks(monkeypatch
 
 @pytest.mark.asyncio
 async def test_missing_identity_stops_staging_before_credentials_or_writes(monkeypatch, tmp_path):
+    """Verify that missing identity stops staging before credentials or writes.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     settings = Settings(metrics_token="m" * 40, local_directory=tmp_path)
     monkeypatch.setenv("LATTICE_STAGE", "staging")
     monkeypatch.setenv("LATTICE_INGRESS_URL", "https://ingress.example.test/app")
@@ -253,6 +501,17 @@ async def test_missing_identity_stops_staging_before_credentials_or_writes(monke
     requests = []
 
     def handler(request):
+        """Return handler.
+
+        Args:
+            request (Request): Incoming request and its scoped state.
+
+        Returns:
+            Response: Handler result.
+
+        Raises:
+            None.
+        """
         requests.append(request)
         return httpx.Response(200, json={"status": "ready"})
 
@@ -274,6 +533,17 @@ async def test_missing_identity_stops_staging_before_credentials_or_writes(monke
 
 @pytest.mark.asyncio
 async def test_running_checks_loopback_and_prefixed_ingress_without_proxy_or_redirects(monkeypatch):
+    """Verify that running checks loopback and prefixed ingress without proxy or redirects.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     requests = []
     settings = Settings(metrics_token="m" * 40)
     monkeypatch.setenv("LATTICE_STAGE", "production")
@@ -281,6 +551,17 @@ async def test_running_checks_loopback_and_prefixed_ingress_without_proxy_or_red
     monkeypatch.setattr(verify_release, "installed_digest", lambda: "d" * 64)
 
     def handler(request):
+        """Return handler.
+
+        Args:
+            request (Request): Incoming request and its scoped state.
+
+        Returns:
+            Response: Handler result.
+
+        Raises:
+            None.
+        """
         requests.append(str(request.url))
         return httpx.Response(
             200,
@@ -295,6 +576,17 @@ async def test_running_checks_loopback_and_prefixed_ingress_without_proxy_or_red
     client = httpx.AsyncClient
 
     def local_client(**kwargs):
+        """Return local client.
+
+        Args:
+            kwargs (dict): Additional keyword arguments.
+
+        Returns:
+            Any: Local client result.
+
+        Raises:
+            None.
+        """
         assert kwargs["trust_env"] is False and kwargs["follow_redirects"] is False
         return client(transport=httpx.MockTransport(handler), **kwargs)
 
@@ -314,6 +606,19 @@ async def test_running_checks_loopback_and_prefixed_ingress_without_proxy_or_red
     ],
 )
 async def test_release_rejects_missing_protections(monkeypatch, policy, cache):
+    """Verify that release rejects missing protections.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        policy (Any): Test fixture for policy.
+        cache (Any): Previously resolved values available for reuse.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.setenv("LATTICE_STAGE", "production")
     monkeypatch.setattr(verify_release, "installed_digest", lambda: "d" * 64)
     headers = {
@@ -329,6 +634,17 @@ async def test_release_rejects_missing_protections(monkeypatch, policy, cache):
 
 
 def test_proxy_sets_one_transport_policy_even_on_errors():
+    """Verify that proxy sets one transport policy even on errors.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     from constants.middleware import MiddlewareHeader
 
     proxy = (Path(__file__).resolve().parents[1] / "deploy" / "nginx.conf").read_text()

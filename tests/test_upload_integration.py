@@ -1,4 +1,20 @@
-"""Verify the production HTTP to PostgreSQL path against a disposable database."""
+"""Verify the production HTTP to PostgreSQL path against a disposable database.
+
+Run these cases with python -m pytest tests/test_upload_integration.py.
+
+Class:
+    None.
+
+Method:
+    test_concurrent_uploads_commit_one_document(keyed) (None): Verify that concurrent uploads commit one document.
+    test_real_commit_with_missing_acknowledgement_preserves_object(monkeypatch, keyed) (None): Verify that real commit with missing acknowledgement preserves object.
+
+Var:
+    URL (Any): Named value for url.
+
+Example:
+    None.
+"""
 
 import asyncio
 import hashlib
@@ -25,6 +41,17 @@ URL = os.getenv("LATTICE_TEST_DATABASE_URL")
 @pytest.mark.asyncio
 @pytest.mark.parametrize("keyed", [False, True])
 async def test_concurrent_uploads_commit_one_document(keyed):
+    """Verify that concurrent uploads commit one document.
+
+    Args:
+        keyed (Any): Test fixture for keyed.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     assert URL
     settings = Settings(
         environment="production",
@@ -81,6 +108,18 @@ async def test_concurrent_uploads_commit_one_document(keyed):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("keyed", [False, True])
 async def test_real_commit_with_missing_acknowledgement_preserves_object(monkeypatch, keyed):
+    """Verify that real commit with missing acknowledgement preserves object.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        keyed (Any): Test fixture for keyed.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     from contextlib import asynccontextmanager
 
     assert URL
@@ -94,6 +133,17 @@ async def test_real_commit_with_missing_acknowledgement_preserves_object(monkeyp
 
     @asynccontextmanager
     async def lost_acknowledgement(*args):
+        """Return lost acknowledgement.
+
+        Args:
+            args (tuple): Additional positional arguments.
+
+        Returns:
+            Iterator: Values yielded during lost acknowledgement.
+
+        Raises:
+            TimeoutError: Deliberately lost the committed response.
+        """
         async with attempt(*args):
             yield
         raise TimeoutError("deliberately lost the committed response")
@@ -115,6 +165,17 @@ async def test_real_commit_with_missing_acknowledgement_preserves_object(monkeyp
         url = APIDefinition.DOCUMENT_UPLOAD.url.format(urn=urn)
 
         async def send():
+            """Send test upload integration.
+
+            Args:
+                None.
+
+            Returns:
+                Any: Send result.
+
+            Raises:
+                None.
+            """
             return await client.post(
                 url, files={"file": ("doc.txt", b"original")}, headers={"authorization": f"Bearer {token}"}
             )

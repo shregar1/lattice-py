@@ -1,4 +1,23 @@
-"""Bind one database to one document store, independently of a worker's configuration."""
+"""Bind one database to one document store, independently of a worker's configuration.
+
+Import StorageMismatch, storage_identity, require_binding from repositories.storage_binding. Obtain the repository through its dependency provider.
+
+Class:
+    StorageMismatch: A binding is missing, belongs to another database, or specifies a different store.
+
+Method:
+    storage_identity(bucket, endpoint_url=None) (dict[str, str]): Return storage identity.
+    require_binding(database, bucket, endpoint_url=None) (None): Require binding.
+    bind_storage(database, bucket, endpoint_url=None) (None): Provision once. Concurrent or repeated calls can only confirm the same identity.
+
+Var:
+    None.
+
+Example:
+    >>> from repositories.storage_binding import StorageMismatch
+    >>> StorageMismatch.__name__
+    'StorageMismatch'
+"""
 
 from urllib.parse import urlsplit
 
@@ -8,10 +27,34 @@ from utilities.database.postgres import PostgresDatabaseUtility
 
 
 class StorageMismatch(RuntimeError):
-    """A binding is missing, belongs to another database, or specifies a different store."""
+    """A binding is missing, belongs to another database, or specifies a different store.
+
+    Attributes:
+        None.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from repositories.storage_binding import StorageMismatch
+        >>> StorageMismatch.__name__
+        'StorageMismatch'
+    """
 
 
 def storage_identity(bucket: str, endpoint_url: str | None = None) -> dict[str, str]:
+    """Return storage identity.
+
+    Args:
+        bucket (str): Object storage bucket.
+        endpoint_url (str | None): Endpoint url.
+
+    Returns:
+        dict[str, str]: Storage identity result.
+
+    Raises:
+        ValueError: An explicit storage bucket is required. Use a storage endpoint without credentials, query or fragment.
+    """
     if not bucket or any(c.isspace() for c in bucket):
         raise ValueError("An explicit storage bucket is required")
     endpoint = ""
@@ -33,6 +76,19 @@ def storage_identity(bucket: str, endpoint_url: str | None = None) -> dict[str, 
 async def require_binding(
     database: PostgresDatabaseUtility, bucket: str, endpoint_url: str | None = None
 ) -> None:
+    """Require binding.
+
+    Args:
+        database (PostgresDatabaseUtility): Database used by this operation.
+        bucket (str): Object storage bucket.
+        endpoint_url (str | None): Endpoint url.
+
+    Returns:
+        None.
+
+    Raises:
+        StorageMismatch: Document storage does not match the database binding.
+    """
     identity = storage_identity(bucket, endpoint_url)
     match = await database.fetch_one(
         text("""SELECT 1 FROM public.lattice_storage
@@ -46,7 +102,19 @@ async def require_binding(
 async def bind_storage(
     database: PostgresDatabaseUtility, bucket: str, endpoint_url: str | None = None
 ) -> None:
-    """Provision once. Concurrent or repeated calls can only confirm the same identity."""
+    """Provision once. Concurrent or repeated calls can only confirm the same identity.
+
+    Args:
+        database (PostgresDatabaseUtility): Database used by this operation.
+        bucket (str): Object storage bucket.
+        endpoint_url (str | None): Endpoint url.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     async with database.transaction() as connection:
         await connection.execute(
             text("""INSERT INTO public.lattice_storage (bucket, endpoint)

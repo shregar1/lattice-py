@@ -1,3 +1,23 @@
+"""Define the common interface for abstractions.
+
+Extend ILayer when adding implementations to abstractions.
+
+Class:
+    ILayer: Define the shared layer contract.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from abstractions.abstraction import ILayer
+    >>> from inspect import signature
+    >>> 'urn' in signature(ILayer).parameters
+    True
+"""
+
 from abc import ABC
 from typing import Any
 
@@ -5,6 +25,36 @@ from startup import logger
 
 
 class ILayer(ABC):
+    """Define the shared layer contract.
+
+    Attributes:
+        urn (str | None): Stable resource or transaction identifier.
+        user_id (int | None): Internal account identifier.
+        user_urn (str | None): Stable identifier of the authenticated user.
+        tenant_id (int | None): Identifier for the tenant.
+        tenant_urn (str | None): Tenant boundary for the operation.
+        api_name (str | None): Name of the registered API operation.
+        ip_address (str | None): Network address of the peer.
+        user_agent (str | None): User agent reported by the client.
+        request_context (Any): Request context bound to the current execution.
+        reference_id (str | None): Caller-supplied request reference.
+        reference_urn (str | None): Correlation value supplied by the caller.
+        idempotency_key (str | None): Key used to recognize a retried operation.
+        device_fingerprint (str | None): Device identity associated with the request.
+        logger (Any): Logger for events emitted by this module.
+        name (str): Name that identifies the requested item.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from abstractions.abstraction import ILayer
+        >>> from inspect import signature
+        >>> 'urn' in signature(ILayer).parameters
+        True
+    """
+
     def __init__(
         self,
         urn: str | None = None,
@@ -18,6 +68,26 @@ class ILayer(ABC):
         *args: Any,
         **kwargs: Any,
     ) -> None:
+        """Initialize ILayer.
+
+        Args:
+            urn (str | None): Stable resource or transaction identifier.
+            user_id (int | None): Internal account identifier.
+            user_urn (str | None): Stable identifier of the authenticated user.
+            tenant_id (int | None): Identifier for the tenant.
+            tenant_urn (str | None): Tenant boundary for the operation.
+            api_name (str | None): Name of the registered API operation.
+            ip_address (str | None): Network address of the peer.
+            user_agent (str | None): User agent reported by the client.
+            args (Any): Additional positional arguments.
+            kwargs (Any): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.urn = urn
         self.user_id = user_id
         self.user_urn = user_urn
@@ -29,37 +99,114 @@ class ILayer(ABC):
 
     @property
     def request_context(self):
+        """Return the request context currently bound to this execution.
+
+        Args:
+            None.
+
+        Returns:
+            Any: Request context result for ILayer.
+
+        Raises:
+            None.
+        """
         from utilities.request.context import get_request_context
 
         return get_request_context("request_context")
 
     @property
     def reference_id(self) -> str | None:
+        """Read the reference supplied by the caller.
+
+        Args:
+            None.
+
+        Returns:
+            str | None: Reference id result for ILayer.
+
+        Raises:
+            None.
+        """
         from utilities.request.context import get_request_context
 
         return get_request_context("reference_id")
 
     @property
     def reference_urn(self) -> str | None:
+        """Read the reference URN for correlating downstream activity.
+
+        Args:
+            None.
+
+        Returns:
+            str | None: Reference id returned to the caller.
+
+        Raises:
+            None.
+        """
         return self.reference_id
 
     @property
     def idempotency_key(self) -> str | None:
+        """Read the optional key identifying retries of this operation.
+
+        Args:
+            None.
+
+        Returns:
+            str | None: Idempotency key result for ILayer.
+
+        Raises:
+            None.
+        """
         from utilities.request.context import get_request_context
 
         return get_request_context("idempotency_key")
 
     @property
     def device_fingerprint(self) -> str | None:
+        """Read the verified device identity for this request.
+
+        Args:
+            None.
+
+        Returns:
+            str | None: Device fingerprint result for ILayer.
+
+        Raises:
+            None.
+        """
         from utilities.request.context import get_request_context
 
         return get_request_context("device_fingerprint")
 
     def _log_default(self, field: str) -> Any:
+        """Log default.
+
+        Args:
+            field (str): Field.
+
+        Returns:
+            Any: Log default result for ILayer.
+
+        Raises:
+            None.
+        """
         return getattr(self, field, None)
 
     @property
     def logger(self) -> Any:
+        """Bind the current request and component to the logger.
+
+        Args:
+            None.
+
+        Returns:
+            Any: Logger result for ILayer.
+
+        Raises:
+            None.
+        """
         from utilities.log_identity import log_identity
         from utilities.request.context import get_request_context
 
@@ -84,8 +231,30 @@ class ILayer(ABC):
 
     @property
     def name(self) -> str:
+        """Return name for ILayer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Type(self) name returned to the caller.
+
+        Raises:
+            None.
+        """
         return type(self).__name__
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return type(self).__name__

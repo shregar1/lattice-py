@@ -1,4 +1,23 @@
-"""Audit PostgreSQL upload metadata against a single configured S3 bucket."""
+"""Audit PostgreSQL upload metadata against a single configured S3 bucket.
+
+Run python -m scripts.reconcile_uploads from the repository root.
+
+Class:
+    None.
+
+Method:
+    reconcile(repo, storage, *, apply=False) (int): Audit committed objects before claiming stale attempts for optional cleanup.
+    main() (int): Run the reconcile uploads command using the supplied command-line options.
+
+Var:
+    None.
+
+Example:
+    >>> from scripts.reconcile_uploads import reconcile
+    >>> from inspect import signature
+    >>> 'repo' in signature(reconcile).parameters
+    True
+"""
 
 import argparse
 import asyncio
@@ -7,16 +26,31 @@ from contextlib import AsyncExitStack
 
 from dotenv import load_dotenv
 
+from constants.layer.repository import Repository
+from constants.layer.utility import Utility
+from dependencies.repository import RepositoryDependency
+from dependencies.utility import UtilityDependency
 from repositories.storage_binding import require_binding
 from repositories.upload import UploadRepository
-from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.database.target import postgres_url
 from utilities.metrics import increment
 from utilities.storage.s3 import S3StorageUtility
 
 
 async def reconcile(repo: UploadRepository, storage: S3StorageUtility, *, apply: bool = False) -> int:
-    """Audit committed objects before claiming stale attempts for optional cleanup."""
+    """Audit committed objects before claiming stale attempts for optional cleanup.
+
+    Args:
+        repo (UploadRepository): Injected upload repository.
+        storage (S3StorageUtility): Backend responsible for reading and writing data.
+        apply (bool): Apply.
+
+    Returns:
+        int: Reconcile result.
+
+    Raises:
+        RuntimeError: Storage bucket unavailable. Storage refused deletion.
+    """
     bucket = storage.bucket
     if not bucket or not bucket.strip():
         raise RuntimeError("Storage bucket unavailable")
@@ -57,7 +91,18 @@ async def reconcile(repo: UploadRepository, storage: S3StorageUtility, *, apply:
 
 
 async def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Run the reconcile uploads command using the supplied command-line options.
+
+    Args:
+        None.
+
+    Returns:
+        int: Main result.
+
+    Raises:
+        RuntimeError: Set DATABASE_URL before reconciling uploads.
+    """
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument(
         "--apply", action="store_true", help="Clean up uncommitted, inactive attempts older than 24 hours."
     )
@@ -67,11 +112,15 @@ async def main() -> int:
         url = os.getenv("DATABASE_URL")
         if not url:
             raise RuntimeError("Set DATABASE_URL before reconciling uploads")
-        database = PostgresDatabaseUtility(postgres_url(url))
+        database = UtilityDependency(Utility.POSTGRES_DATABASE).resolve(postgres_url(url))
         stack.push_async_callback(database.disconnect)
-        storage = S3StorageUtility()
+        storage = UtilityDependency(Utility.STORAGE_S3).resolve()
         stack.push_async_callback(storage.close)
-        return await reconcile(UploadRepository(postgres_database=database), storage, apply=options.apply)
+        return await reconcile(
+            RepositoryDependency(Repository.UPLOAD).resolve(postgres_database=database),
+            storage,
+            apply=options.apply,
+        )
 
 
 if __name__ == "__main__":

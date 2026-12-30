@@ -1,3 +1,23 @@
+"""Define the common interface for middlewares.validation.
+
+Extend IValidationMiddleware when adding implementations to middlewares.validation.
+
+Class:
+    IValidationMiddleware: Define the shared validation middleware contract.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from middlewares.validation.abstraction import IValidationMiddleware
+    >>> from inspect import signature
+    >>> 'request' in signature(IValidationMiddleware.validate_request).parameters
+    True
+"""
+
 import fnmatch
 import json
 from collections.abc import Sequence
@@ -13,6 +33,25 @@ from utilities.request.response import error_response
 
 
 class IValidationMiddleware(IMiddleware):
+    """Define the shared validation middleware contract.
+
+    Attributes:
+        exclude_paths (tuple): Exclude paths.
+        exclude_methods (set): Exclude methods.
+
+    Methods:
+        validate_request(request) (str | None): Validate request.
+        sanitize_response(body) (tuple[Any, list[str]]): Sanitize response.
+        dispatch(request, call_next) (Any): Dispatch I validation middleware.
+        json_body(request) (Any): Return json body for IValidationMiddleware.
+
+    Example:
+        >>> from middlewares.validation.abstraction import IValidationMiddleware
+        >>> from inspect import signature
+        >>> 'request' in signature(IValidationMiddleware.validate_request).parameters
+        True
+    """
+
     def __init__(
         self,
         app: Any,
@@ -21,17 +60,66 @@ class IValidationMiddleware(IMiddleware):
         *args: Any,
         **kwargs: Any,
     ) -> None:
+        """Initialize IValidationMiddleware.
+
+        Args:
+            app (Any): Application that owns the request lifecycle.
+            exclude_paths (Sequence[str]): Exclude paths.
+            exclude_methods (Sequence[str]): Exclude methods.
+            args (Any): Additional positional arguments.
+            kwargs (Any): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         super().__init__(app, *args, **kwargs)
         self.exclude_paths = tuple(exclude_paths)
         self.exclude_methods = {method.upper() for method in exclude_methods}
 
     async def validate_request(self, request: Any) -> str | None:
+        """Validate request.
+
+        Args:
+            request (Any): Incoming request and its scoped state.
+
+        Returns:
+            str | None: Validated request value.
+
+        Raises:
+            None.
+        """
         return None
 
     def sanitize_response(self, body: Any) -> tuple[Any, list[str]]:
+        """Sanitize response.
+
+        Args:
+            body (Any): Payload supplied by the caller.
+
+        Returns:
+            tuple[Any, list[str]]: Sanitize response result for IValidationMiddleware.
+
+        Raises:
+            None.
+        """
         return body, []
 
     async def dispatch(self, request: Any, call_next: Any) -> Any:
+        """Dispatch I validation middleware.
+
+        Args:
+            request (Any): Incoming request and its scoped state.
+            call_next (Any): Next handler in the middleware chain.
+
+        Returns:
+            Any: Dispatch result for IValidationMiddleware.
+
+        Raises:
+            None.
+        """
         if request.method in self.exclude_methods or any(
             fnmatch.fnmatchcase(route_path(request.scope), pattern) for pattern in self.exclude_paths
         ):
@@ -62,6 +150,17 @@ class IValidationMiddleware(IMiddleware):
 
     @staticmethod
     async def json_body(request: Any) -> Any:
+        """Return json body for IValidationMiddleware.
+
+        Args:
+            request (Any): Incoming request and its scoped state.
+
+        Returns:
+            Any: Json body result for IValidationMiddleware.
+
+        Raises:
+            None.
+        """
         if not request.headers.get("content-type", "").lower().startswith("application/json"):
             return None
         try:

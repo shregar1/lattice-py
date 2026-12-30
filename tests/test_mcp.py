@@ -1,3 +1,34 @@
+"""Test mcp behavior.
+
+Run these cases with python -m pytest tests/test_mcp.py.
+
+Class:
+    FakeRedis: Provide a fake redis fixture for mcp tests.
+    FakeBackend: Provide a fake backend fixture for mcp tests.
+
+Method:
+    make_grant() (MCPGrantDTO): Return make grant.
+    setting() (MCPSettingDTO): Return setting.
+    oauth() (tuple): Return oauth.
+    test_shared_code_is_private_and_can_only_be_spent_once(setting, oauth) (None): Verify that shared code is private and can only be spent once.
+    test_code_expiry_is_checked_even_after_lookup(setting, oauth, monkeypatch, shared) (None): Verify that code expiry is checked even after lookup.
+    test_mcp_sign_in_and_shared_store_outage(setting, oauth) (None): Verify that mcp sign in and shared store outage.
+    test_injected_client_keeps_ownership_and_sends_no_session_cookies(setting) (None): Verify that injected client keeps ownership and sends no session cookies.
+    test_invalid_tool_results_are_errors(response) (None): Verify that invalid tool results are errors.
+    test_tool_results_preserve_enveloped_data_and_empty_success() (None): Verify that tool results preserve enveloped data and empty success.
+    configured_agent(monkeypatch, tmp_path, setting) (Any): Return configured agent.
+    test_mcp_requires_explicit_opt_in_and_read_access(setting, configured_agent, monkeypatch) (None): Verify that mcp requires explicit opt in and read access.
+    test_external_sign_in_and_read_only_tool_over_mcp(setting, oauth, configured_agent, monkeypatch, tmp_path) (None): Verify that external sign in and read only tool over mcp.
+    test_login_rejections_and_invalid_grants(setting, status, body, error) (None): Verify that login rejections and invalid grants.
+    test_login_endpoint_is_fixed_to_an_approved_origin(setting, address) (None): Verify that login endpoint is fixed to an approved origin.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import asyncio
 import base64
 import hashlib
@@ -34,11 +65,51 @@ from utilities.security.key import KeyUtility
 
 
 class FakeRedis:
+    """Provide a fake redis fixture for mcp tests.
+
+    Attributes:
+        values (dict): Values.
+        available (bool): Available.
+
+    Methods:
+        set(key, value, *, ex, nx) (bool): Set fake redis.
+        get(key) (Any): Get fake redis.
+        getdel(key) (Any): Return getdel for FakeRedis.
+
+    Example:
+        None.
+    """
+
     def __init__(self):
+        """Initialize FakeRedis.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.values = {}
         self.available = True
 
     async def set(self, key, value, *, ex, nx):
+        """Set fake redis.
+
+        Args:
+            key (Any): Lookup key for the requested entry.
+            value (Any): Value to process.
+            ex (Any): Ex.
+            nx (Any): Nx.
+
+        Returns:
+            bool: Whether the set check succeeds.
+
+        Raises:
+            RedisError: When not self.available evaluates to true.
+        """
         if not self.available:
             raise RedisError
         assert ex == MCP.CODE_SECONDS and nx
@@ -48,20 +119,78 @@ class FakeRedis:
         return True
 
     async def get(self, key):
+        """Get fake redis.
+
+        Args:
+            key (Any): Lookup key for the requested entry.
+
+        Returns:
+            Any: Get result for FakeRedis.
+
+        Raises:
+            RedisError: When not self.available evaluates to true.
+        """
         if not self.available:
             raise RedisError
         return self.values.get(key)
 
     async def getdel(self, key):
+        """Return getdel for FakeRedis.
+
+        Args:
+            key (Any): Lookup key for the requested entry.
+
+        Returns:
+            Any: Getdel result for FakeRedis.
+
+        Raises:
+            None.
+        """
         return self.values.pop(key, None)
 
 
 class FakeBackend(Backend):
+    """Provide a fake backend fixture for mcp tests.
+
+    Attributes:
+        None.
+
+    Methods:
+        sign_in(email, password, ip_address) (Any): Sign in.
+
+    Example:
+        None.
+    """
+
     async def sign_in(self, email, password, ip_address):
+        """Sign in.
+
+        Args:
+            email (Any): Email.
+            password (str): Secret supplied for credential verification.
+            ip_address (Any): Network address of the peer.
+
+        Returns:
+            Any: Sign in result for FakeBackend.
+
+        Raises:
+            None.
+        """
         return make_grant()
 
 
 def make_grant():
+    """Return make grant.
+
+    Args:
+        None.
+
+    Returns:
+        MCPGrantDTO: Make grant result.
+
+    Raises:
+        None.
+    """
     return MCPGrantDTO(
         access_token="example-backend-token",
         user_urn="demo",
@@ -72,6 +201,17 @@ def make_grant():
 
 @pytest.fixture
 def setting():
+    """Return setting.
+
+    Args:
+        None.
+
+    Returns:
+        MCPSettingDTO: Setting result.
+
+    Raises:
+        None.
+    """
     return MCPSettingDTO(
         agent="DOCUMENT_READER",
         agent_key=KeyUtility().generate(),
@@ -83,6 +223,17 @@ def setting():
 
 @pytest.fixture
 def oauth():
+    """Return oauth.
+
+    Args:
+        None.
+
+    Returns:
+        tuple: Oauth result.
+
+    Raises:
+        None.
+    """
     redirect = "http://localhost:3333/return"
     client = OAuthClientInformationFull(
         client_id="client", redirect_uris=[redirect], token_endpoint_auth_method="none"
@@ -99,6 +250,18 @@ def oauth():
 
 @pytest.mark.asyncio
 async def test_shared_code_is_private_and_can_only_be_spent_once(setting, oauth):
+    """Verify that shared code is private and can only be spent once.
+
+    Args:
+        setting (Any): Test fixture for setting.
+        oauth (Any): Test fixture for oauth.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     redis = FakeRedis()
     a = SignInProvider(setting, code_redis=redis)
     b = SignInProvider(setting, code_redis=redis)
@@ -127,6 +290,20 @@ async def test_shared_code_is_private_and_can_only_be_spent_once(setting, oauth)
 @pytest.mark.asyncio
 @pytest.mark.parametrize("shared", [True, False])
 async def test_code_expiry_is_checked_even_after_lookup(setting, oauth, monkeypatch, shared):
+    """Verify that code expiry is checked even after lookup.
+
+    Args:
+        setting (Any): Test fixture for setting.
+        oauth (Any): Test fixture for oauth.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        shared (Any): Test fixture for shared.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     provider = SignInProvider(setting, code_redis=FakeRedis() if shared else None)
     client, params = oauth
     code = await provider.create_code(client.client_id, params, make_grant())
@@ -139,6 +316,18 @@ async def test_code_expiry_is_checked_even_after_lookup(setting, oauth, monkeypa
 
 @pytest.mark.asyncio
 async def test_mcp_sign_in_and_shared_store_outage(setting, oauth):
+    """Verify that mcp sign in and shared store outage.
+
+    Args:
+        setting (Any): Test fixture for setting.
+        oauth (Any): Test fixture for oauth.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     credential = AgentCredentialDTO(
         key_hash=KeyUtility().hash(setting.agent_key),
         access={"read": True, "write": False, "delete": True},
@@ -185,7 +374,30 @@ async def test_mcp_sign_in_and_shared_store_outage(setting, oauth):
 
 @pytest.mark.asyncio
 async def test_injected_client_keeps_ownership_and_sends_no_session_cookies(setting):
+    """Verify that injected client keeps ownership and sends no session cookies.
+
+    Args:
+        setting (Any): Test fixture for setting.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
+
     def reply(request):
+        """Return reply.
+
+        Args:
+            request (Request): Incoming request and its scoped state.
+
+        Returns:
+            Response: Reply result.
+
+        Raises:
+            None.
+        """
         assert "cookie" not in request.headers
         return httpx.Response(307, headers={"location": "/other"})
 
@@ -214,11 +426,33 @@ async def test_injected_client_keeps_ownership_and_sends_no_session_cookies(sett
     ],
 )
 def test_invalid_tool_results_are_errors(response):
+    """Verify that invalid tool results are errors.
+
+    Args:
+        response (Response): Response sent to the caller.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     catalog = ToolCatalog("DEMO", SimpleNamespace(tools=lambda **kwargs: []), None)
     assert catalog._result(response, 200).is_error
 
 
 def test_tool_results_preserve_enveloped_data_and_empty_success():
+    """Verify that tool results preserve enveloped data and empty success.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     catalog = ToolCatalog("DEMO", SimpleNamespace(tools=lambda **kwargs: []), None)
     response = httpx.Response(200, json={"status": "SUCCESS", "data": [1, 2]})
     assert catalog._result(response, 200).content[0].text == "[1,2]"
@@ -228,6 +462,19 @@ def test_tool_results_preserve_enveloped_data_and_empty_success():
 
 @pytest.fixture
 def configured_agent(monkeypatch, tmp_path, setting):
+    """Return configured agent.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        tmp_path (Any): Temporary directory isolated to this test.
+        setting (Any): Setting.
+
+    Returns:
+        Any: Configured agent result.
+
+    Raises:
+        None.
+    """
     config = {
         "mcp_key_hash": KeyUtility().hash(setting.mcp_key),
         "agents": {
@@ -263,6 +510,19 @@ def configured_agent(monkeypatch, tmp_path, setting):
 
 @pytest.mark.asyncio
 async def test_mcp_requires_explicit_opt_in_and_read_access(setting, configured_agent, monkeypatch):
+    """Verify that mcp requires explicit opt in and read access.
+
+    Args:
+        setting (Any): Test fixture for setting.
+        configured_agent (Any): Test fixture for configured agent.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.delenv("LATTICE_DOCUMENT_READ")
     server = from_environment()
     try:
@@ -287,6 +547,21 @@ async def test_mcp_requires_explicit_opt_in_and_read_access(setting, configured_
 async def test_external_sign_in_and_read_only_tool_over_mcp(
     setting, oauth, configured_agent, monkeypatch, tmp_path
 ):
+    """Verify that external sign in and read only tool over mcp.
+
+    Args:
+        setting (Any): Test fixture for setting.
+        oauth (Any): Test fixture for oauth.
+        configured_agent (Any): Test fixture for configured agent.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     urn = str(uuid4())
     metadata = {
         "urn": urn,
@@ -306,6 +581,17 @@ async def test_external_sign_in_and_read_only_tool_over_mcp(
     access_token = api.state.jwt.create_access_token("demo", user_type_code="ADMIN", agent=setting.agent)
 
     async def reply(request):
+        """Return reply.
+
+        Args:
+            request (Request): Incoming request and its scoped state.
+
+        Returns:
+            Any | Response: Reply result.
+
+        Raises:
+            None.
+        """
         calls.append(request.url)
         if request.url.host == "identity.test":
             assert "x-device-fingerprint" not in request.headers
@@ -338,6 +624,17 @@ async def test_external_sign_in_and_read_only_tool_over_mcp(
     )
 
     def local_client(**kwargs):
+        """Return local client.
+
+        Args:
+            kwargs (dict): Additional keyword arguments.
+
+        Returns:
+            AsyncClient: Local client result.
+
+        Raises:
+            None.
+        """
         return httpx.AsyncClient(**kwargs, transport=httpx.MockTransport(reply))
 
     monkeypatch.setattr("mcp_server.backend.AsyncClient", local_client)
@@ -379,6 +676,18 @@ async def test_external_sign_in_and_read_only_tool_over_mcp(
         )
 
         async def request(method, arguments):
+            """Request test mcp.
+
+            Args:
+                method (str): HTTP verb for the operation.
+                arguments (Any): Arguments.
+
+            Returns:
+                Any: Request result.
+
+            Raises:
+                None.
+            """
             response = await http.post(
                 MCP.PATH, json={"id": 1, "jsonrpc": "2.0", "method": method, "params": arguments}
             )
@@ -412,6 +721,20 @@ async def test_external_sign_in_and_read_only_tool_over_mcp(
     ],
 )
 async def test_login_rejections_and_invalid_grants(setting, status, body, error):
+    """Verify that login rejections and invalid grants.
+
+    Args:
+        setting (Any): Test fixture for setting.
+        status (Any): Outcome or current state of the operation.
+        body (Any): Payload supplied by the caller.
+        error (Any): Failure to report or translate.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(
             lambda req: httpx.Response(status, json=body, headers={"location": "/elsewhere"})
@@ -426,5 +749,17 @@ async def test_login_rejections_and_invalid_grants(setting, status, body, error)
     "address", ["http://external.test/login", "//elsewhere.test", "https://name@external.test/login"]
 )
 def test_login_endpoint_is_fixed_to_an_approved_origin(setting, address):
+    """Verify that login endpoint is fixed to an approved origin.
+
+    Args:
+        setting (Any): Test fixture for setting.
+        address (Any): Test fixture for address.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     with pytest.raises(ValueError):
         ExternalLoginBackend(setting, address)

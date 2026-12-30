@@ -1,3 +1,23 @@
+"""Define column check abstractions types.
+
+Import ColumnCheck, CheckedType from abstractions.column_check.
+
+Class:
+    ColumnCheck: Define column check for column check.
+    CheckedType: Define checked type behavior for TypeDecorator[Any].
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from abstractions.column_check import ColumnCheck
+    >>> hasattr(ColumnCheck, "LIMITS")
+    True
+"""
+
 import enum
 import ipaddress
 import types
@@ -38,6 +58,29 @@ from sqlalchemy.types import TypeDecorator, TypeEngine
 
 # Checks a value with the limits that the field of the model has, whoever writes it.
 class ColumnCheck:
+    """Define column check for column check.
+
+    Attributes:
+        LIMITS (ClassVar[tuple[str, ...]]): Named value for limits.
+        PYTHON (ClassVar[dict[type, type]]): Named value for python.
+        BITS (ClassVar[dict[type, int]]): Named value for bits.
+        AS_TEXT (Final[tuple[type, ...]]): Named value for as text.
+        URLS (Final[tuple[type, ...]]): Named value for urls.
+        name (str): Name that identifies the requested item.
+        python (Any): Python.
+        field (Any): Field.
+        adapter (TypeAdapter[Any]): Adapter.
+
+    Methods:
+        limits(field) (dict[str, Any]): Extract the declared bounds for a database column.
+        constraints(column, field) (dict[str, ColumnElement[bool]]): Build database constraints for the field’s declared validation rules.
+
+    Example:
+        >>> from abstractions.column_check import ColumnCheck
+        >>> hasattr(ColumnCheck, "LIMITS")
+        True
+    """
+
     LIMITS: ClassVar[tuple[str, ...]] = (
         "min_length",
         "max_length",
@@ -83,6 +126,20 @@ class ColumnCheck:
         nullable: bool,
     ) -> None:
         # The shared fields load after the abstractions.
+        """Initialize ColumnCheck.
+
+        Args:
+            name (str): Name that identifies the requested item.
+            field (FieldInfo): Field.
+            kind (TypeEngine[Any]): Kind.
+            nullable (bool): Nullable.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         from utilities.pydantic import IField
 
         self.name = name
@@ -103,6 +160,18 @@ class ColumnCheck:
         )
 
     def __call__(self, value: Any) -> Any:
+        """Invoke ColumnCheck with the supplied arguments.
+
+        Args:
+            value (Any): Value to process.
+
+        Returns:
+            Any: Value produced by invoking ColumnCheck.
+
+        Raises:
+            ColumnValueException: The operation reports column value exception.
+        """
+        from dependencies.exception import ExceptionDependency
         from exceptions.http.column_value import ColumnValueException
 
         try:
@@ -112,10 +181,21 @@ class ColumnCheck:
         except (PydanticCustomError, PydanticKnownError) as error:
             reason = error.message()
         # Raised here, so that the refused value is not kept as the cause.
-        raise ColumnValueException(field=self.name, reason=reason)
+        raise ExceptionDependency.create(ColumnValueException, field=self.name, reason=reason)
 
     @classmethod
     def limits(cls, field: FieldInfo) -> dict[str, Any]:
+        """Extract the declared bounds for a database column.
+
+        Args:
+            field (FieldInfo): Field.
+
+        Returns:
+            dict[str, Any]: Limits result for ColumnCheck.
+
+        Raises:
+            None.
+        """
         return {
             name: getattr(item, name)
             for item in field.metadata
@@ -126,6 +206,18 @@ class ColumnCheck:
     # The rules of the table, for the limits that are not a part of the type.
     @classmethod
     def constraints(cls, column: Column[Any], field: FieldInfo) -> dict[str, ColumnElement[bool]]:
+        """Build database constraints for the field’s declared validation rules.
+
+        Args:
+            column (Column[Any]): Column.
+            field (FieldInfo): Field.
+
+        Returns:
+            dict[str, ColumnElement[bool]]: Rules returned to the caller.
+
+        Raises:
+            None.
+        """
         kind = column.type.kind
         limits = cls.limits(field)
         rules: dict[str, ColumnElement[bool]] = {}
@@ -149,6 +241,17 @@ class ColumnCheck:
 
     @staticmethod
     def _choices(field: FieldInfo) -> list[Any] | None:
+        """Return choices for ColumnCheck.
+
+        Args:
+            field (FieldInfo): Field.
+
+        Returns:
+            list[Any] | None: Choices result for ColumnCheck.
+
+        Raises:
+            None.
+        """
         kind = field.annotation
         if typing.get_origin(kind) in (typing.Union, types.UnionType):
             kind = next((item for item in typing.get_args(kind) if item is not type(None)), None)
@@ -160,6 +263,17 @@ class ColumnCheck:
 
     # PostgreSQL would convert these by itself, and pydantic does not.
     def _plain(self, value: Any) -> Any:
+        """Return plain for ColumnCheck.
+
+        Args:
+            value (Any): Value to process.
+
+        Returns:
+            Any: Plain result for ColumnCheck.
+
+        Raises:
+            None.
+        """
         if isinstance(value, enum.Enum):
             value = value.value
         if isinstance(value, self.URLS) or (self.python is str and isinstance(value, self.AS_TEXT)):
@@ -173,17 +287,72 @@ class ColumnCheck:
 # converts the value. What is searched for goes unchecked: nothing is found for a value that no
 # row can have.
 class CheckedType(TypeDecorator[Any]):
+    """Define checked type behavior for TypeDecorator[Any].
+
+    Attributes:
+        impl (Any): Impl.
+        cache_ok (bool): Cache ok.
+        kind (TypeEngine[Any]): Kind.
+        check (ColumnCheck): Check.
+
+    Methods:
+        process_bind_param(value, dialect) (Any): Process bind param.
+        coerce_compared_value(op, value) (Any): Return coerce compared value for CheckedType.
+
+    Example:
+        >>> from abstractions.column_check import CheckedType
+        >>> from inspect import signature
+        >>> 'value' in signature(CheckedType.process_bind_param).parameters
+        True
+    """
+
     impl = Text
     cache_ok = True
 
     def __init__(self, kind: TypeEngine[Any], check: ColumnCheck) -> None:
+        """Initialize CheckedType with kind, check.
+
+        Args:
+            kind (TypeEngine[Any]): Kind.
+            check (ColumnCheck): Check.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         super().__init__()
         self.impl = kind
         self.kind = kind
         self.check = check
 
     def process_bind_param(self, value: Any, dialect: Any) -> Any:
+        """Process bind param.
+
+        Args:
+            value (Any): Value to process.
+            dialect (Any): Dialect.
+
+        Returns:
+            Any: Process bind param result for CheckedType.
+
+        Raises:
+            None.
+        """
         return self.check(value)
 
     def coerce_compared_value(self, op: Any, value: Any) -> Any:
+        """Return coerce compared value for CheckedType.
+
+        Args:
+            op (Any): Op.
+            value (Any): Value to process.
+
+        Returns:
+            Any: Coerce compared value result for CheckedType.
+
+        Raises:
+            None.
+        """
         return self.kind.coerce_compared_value(op, value)

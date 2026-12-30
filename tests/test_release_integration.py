@@ -1,4 +1,19 @@
-"""Exercise the operator commands against a local ASGI deployment with a fake bucket."""
+"""Exercise the operator commands against a local ASGI deployment with a fake bucket.
+
+Run these cases with python -m pytest tests/test_release_integration.py.
+
+Class:
+    Bucket: Provide a bucket fixture for release integration tests.
+
+Method:
+    test_staging_rehearsal_with_mounted_api(monkeypatch) (None): Verify that staging rehearsal with mounted api.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
 
 import httpx
 import os
@@ -19,20 +34,94 @@ from utilities.storage.s3 import S3StorageUtility
 
 
 class Bucket:
+    """Provide a bucket fixture for release integration tests.
+
+    Attributes:
+        objects (dict): Objects.
+
+    Methods:
+        head_bucket(**options) (dict): Return head bucket for Bucket.
+        put_object(Key, Body, **options) (dict): Return put object for Bucket.
+        get_object(Key, **options) (dict): Get object.
+        delete_object(Key, **options) (dict): Delete object.
+
+    Example:
+        None.
+    """
+
     def __init__(self):
+        """Initialize Bucket.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.objects = {}
 
     def head_bucket(self, **options):
+        """Return head bucket for Bucket.
+
+        Args:
+            options (dict): Options controlling the operation.
+
+        Returns:
+            dict: Head bucket result for Bucket.
+
+        Raises:
+            None.
+        """
         return {}
 
     def put_object(self, Key, Body, **options):
+        """Return put object for Bucket.
+
+        Args:
+            Key (Any): Key.
+            Body (Any): Body.
+            options (dict): Options controlling the operation.
+
+        Returns:
+            dict: Put object result for Bucket.
+
+        Raises:
+            None.
+        """
         self.objects[Key] = Body
         return {}
 
     def get_object(self, Key, **options):
+        """Get object.
+
+        Args:
+            Key (Any): Key.
+            options (dict): Options controlling the operation.
+
+        Returns:
+            dict: Object returned to the caller.
+
+        Raises:
+            None.
+        """
         return {"Body": BytesIO(self.objects[Key])}
 
     def delete_object(self, Key, **options):
+        """Delete object.
+
+        Args:
+            Key (Any): Key.
+            options (dict): Options controlling the operation.
+
+        Returns:
+            dict: Delete object result for Bucket.
+
+        Raises:
+            None.
+        """
         self.objects.pop(Key, None)
         return {}
 
@@ -43,6 +132,17 @@ class Bucket:
     reason="Needs disposable PostgreSQL and Redis",
 )
 async def test_staging_rehearsal_with_mounted_api(monkeypatch):
+    """Verify that staging rehearsal with mounted api.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     bucket = Bucket()
     monkeypatch.setattr(S3StorageUtility, "_get_client", lambda self: bucket)
     monkeypatch.setenv("REDIS_PREFIX", f"release:{uuid4()}:")
@@ -77,6 +177,17 @@ async def test_staging_rehearsal_with_mounted_api(monkeypatch):
         assert not bucket.objects
 
         def client(**kwargs):
+            """Return client.
+
+            Args:
+                kwargs (dict): Additional keyword arguments.
+
+            Returns:
+                AsyncClient: Client result.
+
+            Raises:
+                None.
+            """
             return httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=target, root_path="/lattice"), **kwargs
             )

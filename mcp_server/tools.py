@@ -1,3 +1,23 @@
+"""Define tools mcp server types.
+
+Import ToolError, ToolCatalog from mcp_server.tools.
+
+Class:
+    ToolError: Report a tool failure.
+    ToolCatalog: Define tool catalog behavior for IMCPServer.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from mcp_server.tools import ToolError
+    >>> ToolError.__name__
+    'ToolError'
+"""
+
 import json
 from collections import Counter
 from typing import Any
@@ -15,6 +35,7 @@ from constants.lookup.user_type import UserType
 from constants.mcp import MCP
 from constants.mcp_definition import MCPDefinition
 from constants.middleware.agent import AgentAccess
+from dependencies.dto import dto_type
 from dtos.mcp.grant import MCPGrantDTO
 from dtos.mcp.tool import MCPDTO
 from dtos.middleware.api import APIDTO
@@ -25,11 +46,40 @@ from utilities.agent_tool import AgentToolUtility
 
 
 class ToolError(Exception):
-    pass
+    """Report a tool failure.
+
+    Attributes:
+        None.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from mcp_server.tools import ToolError
+        >>> ToolError.__name__
+        'ToolError'
+    """
 
 
 # The tools of one agent, made from the API definitions. A person gets those their user type may use.
 class ToolCatalog(IMCPServer):
+    """Define tool catalog behavior for IMCPServer.
+
+    Attributes:
+        USER_TYPES (tuple): Named value for user types.
+        backend (Backend): Backend.
+        apis (dict[str, dict[str, APIDTO]]): Apis.
+
+    Methods:
+        list(user_type) (list[Tool]): List tool catalog.
+        call(grant, name, arguments) (CallToolResult): Call tool catalog.
+
+    Example:
+        >>> from mcp_server.tools import ToolCatalog
+        >>> hasattr(ToolCatalog, "USER_TYPES")
+        True
+    """
+
     USER_TYPES = tuple(value for name, value in vars(UserType).items() if name.isupper())
 
     def __init__(
@@ -40,6 +90,20 @@ class ToolCatalog(IMCPServer):
         *,
         apis: tuple[APIDTO, ...] = AgentAccess.APIS,
     ) -> None:
+        """Initialize ToolCatalog.
+
+        Args:
+            agent (str): Agent.
+            agent_tool_utility (AgentToolUtility): Injected agent tool utility.
+            backend (Backend): Backend.
+            apis (tuple[APIDTO, ...]): Apis.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.backend = backend
         self.apis: dict[str, dict[str, APIDTO]] = {
             user_type: {
@@ -57,15 +121,39 @@ class ToolCatalog(IMCPServer):
         self._tools = {name: self._tool(MCPDefinition.from_api(api)) for name, api in visible.items()}
 
     def list(self, user_type: str) -> list[Tool]:
+        """List tool catalog.
+
+        Args:
+            user_type (str): User type.
+
+        Returns:
+            list[Tool]: List result for ToolCatalog.
+
+        Raises:
+            None.
+        """
         return [self._tools[name] for name in self.apis.get(user_type, {})]
 
     async def call(self, grant: MCPGrantDTO, name: str, arguments: dict[str, Any]) -> CallToolResult:
+        """Call tool catalog.
+
+        Args:
+            grant (MCPGrantDTO): Grant.
+            name (str): Name that identifies the requested item.
+            arguments (dict[str, Any]): Arguments.
+
+        Returns:
+            CallToolResult: Call result for ToolCatalog.
+
+        Raises:
+            None.
+        """
         api = self.apis.get(grant.user_type, {}).get(name)
         if api is None:
             return self._error(f"There is no tool named {name}.")
         try:
             if api is DOCUMENT_METADATA:
-                arguments = MetadataRequestDTO.model_validate(arguments).model_dump(mode="json")
+                arguments = dto_type(MetadataRequestDTO).model_validate(arguments).model_dump(mode="json")
             url, values = self._url(api, arguments)
             is_query = api.method == HTTPMethod.GET
             response = await self.backend.call(
@@ -84,7 +172,7 @@ class ToolCatalog(IMCPServer):
         if api is DOCUMENT_METADATA and response.status_code == api.status_code:
             body = Backend.body(response) or {}
             try:
-                metadata = UploadDocumentResponseDTO.model_validate(body.get("data"))
+                metadata = dto_type(UploadDocumentResponseDTO).model_validate(body.get("data"))
             except ValidationError:
                 return self._error("The backend returned invalid document metadata.")
             if metadata.urn != arguments["urn"]:
@@ -92,6 +180,17 @@ class ToolCatalog(IMCPServer):
         return self._result(response, api.status_code)
 
     def _check_count(self, agent: str) -> None:
+        """Check count.
+
+        Args:
+            agent (str): Agent.
+
+        Returns:
+            None.
+
+        Raises:
+            RuntimeError: The operation cannot complete in the current state.
+        """
         for user_type, apis in self.apis.items():
             if len(apis) <= AgentAccess.MAX_TOOLS:
                 continue
@@ -104,6 +203,17 @@ class ToolCatalog(IMCPServer):
 
     @staticmethod
     def _tool(tool: MCPDTO) -> Tool:
+        """Return tool for ToolCatalog.
+
+        Args:
+            tool (MCPDTO): Tool.
+
+        Returns:
+            Tool: Tool result for ToolCatalog.
+
+        Raises:
+            None.
+        """
         return Tool(
             name=tool.name,
             title=tool.title,
@@ -119,6 +229,18 @@ class ToolCatalog(IMCPServer):
         )
 
     def _url(self, api: APIDTO, arguments: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """Return url for ToolCatalog.
+
+        Args:
+            api (APIDTO): Api.
+            arguments (dict[str, Any]): Arguments.
+
+        Returns:
+            tuple[str, dict[str, Any]]: Url result for ToolCatalog.
+
+        Raises:
+            ToolError: Name is needed.
+        """
         values = dict(arguments)
         declared = api.request_model.model_fields
         url = api.url
@@ -135,6 +257,18 @@ class ToolCatalog(IMCPServer):
         return url, values
 
     def _result(self, response: Response, expected_status: int) -> CallToolResult:
+        """Return result for ToolCatalog.
+
+        Args:
+            response (Response): Response sent to the caller.
+            expected_status (int): Expected status.
+
+        Returns:
+            CallToolResult: Result result for ToolCatalog.
+
+        Raises:
+            None.
+        """
         if response.status_code >= HTTPStatus.BAD_REQUEST:
             return self._error(self._reason(response, Backend.body(response) or {}))
         if not response.is_success or response.status_code != expected_status:
@@ -165,6 +299,18 @@ class ToolCatalog(IMCPServer):
 
     @staticmethod
     def _reason(response: Response, body: dict[str, Any]) -> str:
+        """Return reason for ToolCatalog.
+
+        Args:
+            response (Response): Response sent to the caller.
+            body (dict[str, Any]): Payload supplied by the caller.
+
+        Returns:
+            str: Reason result for ToolCatalog.
+
+        Raises:
+            None.
+        """
         if response.status_code == HTTPStatus.UNAUTHORIZED:
             return f"The sign-in has ended. Ask the person to connect {MCP.TITLE} again."
         if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
@@ -179,4 +325,15 @@ class ToolCatalog(IMCPServer):
 
     @staticmethod
     def _error(message: str) -> CallToolResult:
+        """Return error for ToolCatalog.
+
+        Args:
+            message (str): Message associated with the operation.
+
+        Returns:
+            CallToolResult: Error result for ToolCatalog.
+
+        Raises:
+            None.
+        """
         return CallToolResult(content=[TextContent(text=message)], is_error=True)

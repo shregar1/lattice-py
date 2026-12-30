@@ -1,4 +1,34 @@
-"""Deployment checks. Only the explicit staging commands create document records."""
+"""Deployment checks. Only the explicit staging commands create document records.
+
+Run python -m scripts.verify_release from the repository root.
+
+Class:
+    None.
+
+Method:
+    add_reference(request) (None): Add reference.
+    production_settings() (Settings): Return production settings.
+    production_app() (Any): ASGI factory for serving releases. Recheck deployment policy on every boot.
+    storage_roundtrip(storage) (None): Process storage roundtrip.
+    preflight(settings) (None): Process preflight.
+    expect(response, status) (None): Process expect.
+    bearer(token) (dict[str, str]): Return bearer.
+    ingress_url() (str): Return ingress url.
+    staging_url() (str): Return staging url.
+    verify_identity(client, settings) (None): Verify identity.
+    running(settings) (None): Verify the actual listener and the single-host ingress after a restart.
+    staging(settings, *, load=0, concurrency=2, file_mib=1, max_p95_seconds=None, min_verified_per_second=None) (None): Process staging.
+    main() (None): Run the verify release command using the supplied command-line options.
+
+Var:
+    None.
+
+Example:
+    >>> from scripts.verify_release import add_reference
+    >>> from inspect import signature
+    >>> 'request' in signature(add_reference).parameters
+    True
+"""
 
 import argparse
 import asyncio
@@ -21,21 +51,44 @@ from configurations.runtime import Settings
 from constants.api.definition import APIDefinition
 from constants.api.definition.metadata import DOCUMENT_METADATA
 from constants.api.size import DOCUMENT_MAX_BYTES
+from constants.layer.utility import Utility
 from constants.middleware import MiddlewareHeader
+from dependencies.utility import UtilityDependency
 from models.document import Document
 from scripts.release_identity import ReleaseIdentity, installed_digest
 from utilities.database.target import postgres_url
-from utilities.feature import FeatureUtility
 from utilities.hmac import DeviceHMAC
 from utilities.storage.s3 import S3StorageUtility
 
 
 async def add_reference(request: httpx.Request) -> None:
+    """Add reference.
+
+    Args:
+        request (httpx.Request): Incoming request and its scoped state.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     request.headers.setdefault("X-Reference-ID", str(uuid4()))
     request.headers.setdefault("X-Device-Fingerprint", DeviceHMAC.from_env().issue())
 
 
 def production_settings() -> Settings:
+    """Return production settings.
+
+    Args:
+        None.
+
+    Returns:
+        Settings: Production settings result.
+
+    Raises:
+        RuntimeError: Release requires LATTICE_ENV=production and METRICS_TOKEN. Set shared REDIS_URL or RATE_LIMIT_REDIS_URL for the release. Set DOCUMENT_SCAN_POLICY to required or private-only. Scanning requires CLAMD_SOCKET. Use a private bucket for documents. Set LATTICE_STAGE to staging or production.
+    """
     settings = Settings.from_env()
     if settings.environment != "production" or not settings.metrics_token:
         raise RuntimeError("Release requires LATTICE_ENV=production and METRICS_TOKEN")
@@ -54,9 +107,19 @@ def production_settings() -> Settings:
 
 
 def production_app():
-    """ASGI factory for serving releases. Recheck deployment policy on every boot."""
+    """ASGI factory for serving releases. Recheck deployment policy on every boot.
+
+    Args:
+        None.
+
+    Returns:
+        Any: App returned to the caller.
+
+    Raises:
+        None.
+    """
     # A missing setting ends here, with a list of what to fix.
-    FeatureUtility(production_settings).start_or_stop()
+    UtilityDependency(Utility.FEATURE).resolve(production_settings).start_or_stop()
     settings = production_settings()
     app = Application(settings)
     digest = installed_digest()
@@ -68,6 +131,17 @@ def production_app():
 
 
 async def storage_roundtrip(storage: S3StorageUtility) -> None:
+    """Process storage roundtrip.
+
+    Args:
+        storage (S3StorageUtility): Backend responsible for reading and writing data.
+
+    Returns:
+        None.
+
+    Raises:
+        RuntimeError: Storage read-back mismatch. Storage cleanup failed.
+    """
     key = f"_lattice_checks/{uuid4()}"
     content = secrets.token_bytes(32)
     try:
@@ -80,6 +154,17 @@ async def storage_roundtrip(storage: S3StorageUtility) -> None:
 
 
 async def preflight(settings: Settings) -> None:
+    """Process preflight.
+
+    Args:
+        settings (Settings): Runtime configuration for this component.
+
+    Returns:
+        None.
+
+    Raises:
+        RuntimeError: Unexpected production backend or exposed API schema.
+    """
     from scripts.check_quotas import verify_quotas
 
     app = Application(settings)
@@ -99,6 +184,18 @@ async def preflight(settings: Settings) -> None:
 
 
 def expect(response: httpx.Response, status: int) -> None:
+    """Process expect.
+
+    Args:
+        response (httpx.Response): Response sent to the caller.
+        status (int): Outcome or current state of the operation.
+
+    Returns:
+        None.
+
+    Raises:
+        RuntimeError: Expected status, received response.status code, transaction response.headers.get('x-transaction-urn', 'unknown').
+    """
     if response.status_code != status:
         raise RuntimeError(
             f"Expected {status}, received {response.status_code}, transaction {response.headers.get('x-transaction-urn', 'unknown')}"
@@ -106,10 +203,32 @@ def expect(response: httpx.Response, status: int) -> None:
 
 
 def bearer(token: str) -> dict[str, str]:
+    """Return bearer.
+
+    Args:
+        token (str): Token associated with the operation.
+
+    Returns:
+        dict[str, str]: Bearer result.
+
+    Raises:
+        None.
+    """
     return {"Authorization": f"Bearer {token}"}
 
 
 def ingress_url() -> str:
+    """Return ingress url.
+
+    Args:
+        None.
+
+    Returns:
+        str: Ingress url result.
+
+    Raises:
+        RuntimeError: Use a trusted HTTPS LATTICE_INGRESS_URL or loopback.
+    """
     url = os.getenv("LATTICE_INGRESS_URL", "")
     target = urlsplit(url)
     if (
@@ -130,6 +249,17 @@ def ingress_url() -> str:
 
 
 def staging_url() -> str:
+    """Return staging url.
+
+    Args:
+        None.
+
+    Returns:
+        str: Url returned to the caller.
+
+    Raises:
+        RuntimeError: Write tests require a staging deployment. Staging URL does not match the configured ingress.
+    """
     if os.getenv("LATTICE_STAGE") != "staging":
         raise RuntimeError("Write tests require a staging deployment")
     url = ingress_url()
@@ -139,6 +269,18 @@ def staging_url() -> str:
 
 
 async def verify_identity(client: httpx.AsyncClient, settings: Settings) -> None:
+    """Verify identity.
+
+    Args:
+        client (httpx.AsyncClient): Client used to communicate with the underlying service.
+        settings (Settings): Runtime configuration for this component.
+
+    Returns:
+        None.
+
+    Raises:
+        RuntimeError: A managed installation is required to verify running code. Running stage or bundle digest does not match the selected release. Authenticated readiness requires Cache-Control: no-store. HTTPS ingress must serve the configured HSTS policy.
+    """
     digest = installed_digest()
     if not digest:
         raise RuntimeError("A managed installation is required to verify running code")
@@ -160,7 +302,17 @@ async def verify_identity(client: httpx.AsyncClient, settings: Settings) -> None
 
 
 async def running(settings: Settings) -> None:
-    """Verify the actual listener and the single-host ingress after a restart."""
+    """Verify the actual listener and the single-host ingress after a restart.
+
+    Args:
+        settings (Settings): Runtime configuration for this component.
+
+    Returns:
+        None.
+
+    Raises:
+        RuntimeError: Running release failed loopback or ingress verification.
+    """
     targets = ("http://127.0.0.1:8000", ingress_url())
     deadline = time.monotonic() + 60
     while True:
@@ -190,6 +342,23 @@ async def staging(
     max_p95_seconds: float | None = None,
     min_verified_per_second: float | None = None,
 ) -> None:
+    """Process staging.
+
+    Args:
+        settings (Settings): Runtime configuration for this component.
+        load (int): Load.
+        concurrency (int): Concurrency.
+        file_mib (int): File mib.
+        max_p95_seconds (float | None): Max p95 seconds.
+        min_verified_per_second (float | None): Min verified per second.
+
+    Returns:
+        None.
+
+    Raises:
+        ValueError: Performance thresholds require load testing and a finite positive value. Use at most 80 uploads within the worker slot count and document size limit.
+        RuntimeError: Upload latency exceeded the configured p95 target. Verified uploads fell below the configured throughput target.
+    """
     url = staging_url()
     for threshold in (max_p95_seconds, min_verified_per_second):
         if threshold is not None and (not load or not math.isfinite(threshold) or threshold <= 0):
@@ -218,9 +387,34 @@ async def staging(
         expect(await client.get("/health"), 200)
 
         def path(urn):
+            """Return path.
+
+            Args:
+                urn (str): Stable resource or transaction identifier.
+
+            Returns:
+                Any: Path result.
+
+            Raises:
+                None.
+            """
             return APIDefinition.DOCUMENT_UPLOAD.url.format(urn=urn)
 
         async def upload(urn, data, headers, status):
+            """Upload verify release.
+
+            Args:
+                urn (str): Stable resource or transaction identifier.
+                data (Any): Input data for this operation.
+                headers (Mapping): Header values for the exchange.
+                status (Any): Outcome or current state of the operation.
+
+            Returns:
+                Any: Metadata returned to the caller.
+
+            Raises:
+                RuntimeError: Uploaded URN mismatch.
+            """
             result = await client.post(
                 path(urn), headers=headers, files={"file": ("staging.txt", data, "text/plain")}
             )
@@ -232,6 +426,17 @@ async def staging(
                 return metadata
 
         async def one(size):
+            """Process one.
+
+            Args:
+                size (int): Number of units to process.
+
+            Returns:
+                None.
+
+            Raises:
+                RuntimeError: Document metadata read does not match the upload. Stored object or metadata mismatch.
+            """
             urn = uuid4()
             data = b"a" * size
             start = time.monotonic()
@@ -268,6 +473,17 @@ async def staging(
             slots = asyncio.Semaphore(concurrency)
 
             async def worker():
+                """Process worker.
+
+                Args:
+                    None.
+
+                Returns:
+                    None.
+
+                Raises:
+                    None.
+                """
                 async with slots:
                     await one(file_mib * 1024 * 1024)
 
@@ -289,7 +505,18 @@ async def staging(
 
 
 async def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Run the verify release command using the supplied command-line options.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("action", choices=["config", "preflight", "running", "smoke", "load"])
     parser.add_argument("--env-file", type=Path)
     parser.add_argument("--stage", choices=["staging", "production"])

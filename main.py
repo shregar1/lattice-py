@@ -1,3 +1,21 @@
+"""Start the configured application process.
+
+Run this entry point after configuring the application environment.
+
+Class:
+    None.
+
+Method:
+    run() (None): Run main.
+
+Var:
+    production (bool): Production.
+    app (Any): Application that owns the request lifecycle.
+
+Example:
+    None.
+"""
+
 import os
 import uvicorn
 
@@ -18,6 +36,17 @@ app = production_app() if production else Application()
 
 
 def run() -> None:
+    """Run main.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     host = os.getenv("HOST", "127.0.0.1")
     port = int(os.getenv("PORT", "8000"))
     logger.info(f"Starting on {host}:{port}")

@@ -1,3 +1,22 @@
+"""Select and construct utility implementations.
+
+Import UtilityFactory from factories.utility. Resolve registered implementations through the corresponding dependency.
+
+Class:
+    UtilityFactory: Select and construct utility implementations.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from factories.utility import UtilityFactory
+    >>> callable(UtilityFactory.registry)
+    True
+"""
+
 from typing import Any, ClassVar
 
 from abstractions.utility import UtilityLayer
@@ -12,10 +31,14 @@ from utilities.crypto.ecdh import ECDHUtility
 from utilities.crypto.fernet import FernetCryptoUtility
 from utilities.database.mongo import MongoDatabaseUtility
 from utilities.database.postgres import PostgresDatabaseUtility
+from utilities.document.claims import UploadClaims
+from utilities.document.scanner import DocumentScanner
 from utilities.email.sendgrid import SendGridEmailUtility
 from utilities.email.smtp import SMTPEmailUtility
 from utilities.env import EnvUtility, first_env
 from utilities.faker import FakerUtility
+from utilities.feature import FeatureUtility
+from utilities.hmac import DeviceHMAC
 from utilities.llm.abstraction import ILLMUtility
 from utilities.llm.claude import ClaudeLLMUtility
 from utilities.llm.deepseek import DeepSeekLLMUtility
@@ -58,13 +81,44 @@ from utilities.webhook import WebhookUtility
 
 class UtilityFactory(IFactory[UtilityLayer]):
     # Existing deployments use the utility names. Service clients use LLMProvider.
+    """Select and construct utility implementations.
+
+    Attributes:
+        None.
+
+    Methods:
+        registry() (dict[str, type[Any]]): Map supported keys to utility implementations.
+        get_llm(name, **kwargs) (ILLMUtility): Get llm.
+        get_default_llm(primary=None, fallbacks=None) (ILLMUtility): Get default llm.
+
+    Example:
+        >>> from factories.utility import UtilityFactory
+        >>> callable(UtilityFactory.registry)
+        True
+    """
+
     _aliases: ClassVar[dict[str, str]] = {
         LLMProvider.ANTHROPIC: ClaudeLLMUtility.provider,
         LLMProvider.VERCEL: VercelGatewayLLMUtility.provider,
     }
 
     def registry(self) -> dict[str, type[Any]]:
+        """Map supported keys to utility implementations.
+
+        Args:
+            None.
+
+        Returns:
+            dict[str, type[Any]]: Implementation types indexed by provider key.
+
+        Raises:
+            None.
+        """
         return {
+            Utility.FEATURE: FeatureUtility,
+            Utility.DEVICE_HMAC: DeviceHMAC,
+            Utility.UPLOAD_CLAIMS: UploadClaims,
+            Utility.DOCUMENT_SCANNER: DocumentScanner,
             Utility.KEY: KeyUtility,
             Utility.AGENT_TOOL: AgentToolUtility,
             Utility.ALPHABETIC_OTP: AlphabeticOTPUtility,
@@ -119,6 +173,18 @@ class UtilityFactory(IFactory[UtilityLayer]):
 
     def get_llm(self, name: str, **kwargs: Any) -> ILLMUtility:
         # A name is "provider" or "provider:model".
+        """Get llm.
+
+        Args:
+            name (str): Name that identifies the requested item.
+            kwargs (Any): Additional keyword arguments.
+
+        Returns:
+            ILLMUtility: Llm returned to the caller.
+
+        Raises:
+            ValueError: There is no LLM provider 'provider'.
+        """
         provider, _, model = name.partition(":")
         if model.strip():
             kwargs["model"] = model.strip()
@@ -134,6 +200,18 @@ class UtilityFactory(IFactory[UtilityLayer]):
         raise ValueError(f"There is no LLM provider '{provider}'")
 
     def get_default_llm(self, primary: str | None = None, fallbacks: str | None = None) -> ILLMUtility:
+        """Get default llm.
+
+        Args:
+            primary (str | None): Primary.
+            fallbacks (str | None): Fallbacks.
+
+        Returns:
+            ILLMUtility: Default llm returned to the caller.
+
+        Raises:
+            None.
+        """
         primary = primary or first_env("LLM_PROVIDER", default="claude")
         fallbacks = fallbacks if fallbacks is not None else first_env("LLM_FALLBACKS", default="")
         names = [primary, *(name.strip() for name in fallbacks.split(",") if name.strip())]

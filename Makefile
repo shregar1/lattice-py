@@ -23,7 +23,7 @@ format-check:
 simulate:
 	$(PYTHON) -m scripts.simulation --strict
 
-check: lint format-check test simulate
+check: lint format-check check-docstrings test simulate
 
 .PHONY: adversarial
 adversarial: check-imports
@@ -37,3 +37,7 @@ check-imports:
 
 sort-imports:
 	$(PYTHON) scripts/check_imports.py --fix
+
+.PHONY: check-docstrings
+check-docstrings:
+	$(PYTHON) -m scripts.check_docstrings

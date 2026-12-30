@@ -1,3 +1,21 @@
+"""Test postgres target behavior.
+
+Run these cases with python -m pytest tests/test_postgres_target.py.
+
+Class:
+    None.
+
+Method:
+    test_role_changes_preserve_canonical_destination(monkeypatch, tmp_path) (None): Verify that role changes preserve canonical destination.
+    test_invalid_or_ambiguous_urls_are_rejected_without_credentials(url) (None): Verify that invalid or ambiguous urls are rejected without credentials.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import pytest
 
 from migrations.__main__ import migration_url
@@ -5,6 +23,18 @@ from utilities.database.target import PostgresTarget, postgres_target, postgres_
 
 
 def test_role_changes_preserve_canonical_destination(monkeypatch, tmp_path):
+    """Verify that role changes preserve canonical destination.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.setenv("PGPORT", "5555")
     url = "postgresql://app:pass%40word@DB.test/documents?sslmode=require"
     assert postgres_target(url) == PostgresTarget("db.test", 5432, "documents")
@@ -60,6 +90,17 @@ def test_role_changes_preserve_canonical_destination(monkeypatch, tmp_path):
     ],
 )
 def test_invalid_or_ambiguous_urls_are_rejected_without_credentials(url):
+    """Verify that invalid or ambiguous urls are rejected without credentials.
+
+    Args:
+        url (str): Destination or resource address.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     with pytest.raises(ValueError) as caught:
         postgres_target(url)
     assert "secret-value" not in str(caught.value)

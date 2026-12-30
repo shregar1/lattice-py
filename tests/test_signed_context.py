@@ -1,3 +1,20 @@
+"""Test signed context behavior.
+
+Run these cases with python -m pytest tests/test_signed_context.py.
+
+Class:
+    SignedContextTests: Exercise signed context behavior.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -16,13 +33,49 @@ from utilities.request.context import get_request_context
 
 
 class SignedContextTests(ITest, TestCase):
+    """Exercise signed context behavior.
+
+    Attributes:
+        None.
+
+    Methods:
+        setUp() (None): Prepare isolated fixtures for each test.
+        test_rejection_precedes_authentication() (None): Verify that rejection precedes authentication.
+        test_authenticated_context() (None): Verify that authenticated context.
+
+    Example:
+        None.
+    """
+
     def setUp(self):
+        """Prepare isolated fixtures for each test.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         folder = Path(self.enterContext(TemporaryDirectory()))
         self.device = DeviceHMAC.from_env().issue()
         self.headers = {"X-Reference-ID": "integration", "X-Device-Fingerprint": self.device}
         self.app = Application(Settings(local_directory=folder))
 
     def test_rejection_precedes_authentication(self):
+        """Verify that rejection precedes authentication.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         forged = self.device[:-1] + ("a" if self.device[-1] != "a" else "b")
         with TestClient(self.app) as client:
             for value in (None, "random", forged, log_identity("device_fingerprint", self.device)):
@@ -41,6 +94,17 @@ class SignedContextTests(ITest, TestCase):
             self.assertEqual(client.get("/private", headers=self.headers).status_code, 401)
 
     def test_authenticated_context(self):
+        """Verify that authenticated context.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         captured = []
         records = []
         sink = logger.add(lambda msg: records.append(msg.record))
@@ -48,6 +112,17 @@ class SignedContextTests(ITest, TestCase):
 
         @self.app.get("/context-check")
         async def inspect(request: Request):
+            """Inspect test signed context.
+
+            Args:
+                request (Request): Incoming request and its scoped state.
+
+            Returns:
+                dict: Inspect result.
+
+            Raises:
+                None.
+            """
             logger.info("authenticated probe")
             captured.append(
                 (

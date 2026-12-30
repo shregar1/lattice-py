@@ -1,3 +1,23 @@
+"""Define config importer for import configs.
+
+Import ConfigImporter from scripts.import_configs.
+
+Class:
+    ConfigImporter: Define config importer for import configs.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from scripts.import_configs import ConfigImporter
+    >>> from inspect import signature
+    >>> 'overwrite' in signature(ConfigImporter.run).parameters
+    True
+"""
+
 import argparse
 import json
 import sys
@@ -15,10 +35,48 @@ from configurations.store import ConfigStore
 
 # Copies every file in configs/ to the "config" collection. Prints names only, never values.
 class ConfigImporter:
+    """Define config importer for import configs.
+
+    Attributes:
+        store (ConfigStore): Store.
+
+    Methods:
+        run(overwrite, remove_files) (int): Run the config importer operation.
+
+    Example:
+        >>> from scripts.import_configs import ConfigImporter
+        >>> from inspect import signature
+        >>> 'overwrite' in signature(ConfigImporter.run).parameters
+        True
+    """
+
     def __init__(self, store: ConfigStore) -> None:
+        """Initialize ConfigImporter with store.
+
+        Args:
+            store (ConfigStore): Store.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.store = store
 
     def run(self, overwrite: bool, remove_files: bool) -> int:
+        """Run the config importer operation.
+
+        Args:
+            overwrite (bool): Overwrite.
+            remove_files (bool): Remove files.
+
+        Returns:
+            int: Outcome of the config importer operation.
+
+        Raises:
+            None.
+        """
         url = self.store.url()
         if not url:
             print("Set MONGO_URL first")

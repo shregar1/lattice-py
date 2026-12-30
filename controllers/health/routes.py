@@ -1,3 +1,23 @@
+"""Provide routes health controllers operations.
+
+Import health, ready, router from controllers.health.routes. Register the controller with the API router during application setup.
+
+Class:
+    None.
+
+Method:
+    health() (dict[str, str]): Report that the HTTP process is running.
+    ready(request) (JSONResponse): Check required dependencies and record the last completed readiness probe.
+
+Var:
+    router (APIRouter): Router that receives endpoint registrations.
+
+Example:
+    >>> from controllers.health.routes import health
+    >>> callable(health)
+    True
+"""
+
 from time import time
 
 from fastapi import APIRouter, Request
@@ -11,11 +31,33 @@ router = APIRouter()
 
 @router.get("/health")
 async def health() -> dict[str, str]:
+    """Report that the HTTP process is running.
+
+    Args:
+        None.
+
+    Returns:
+        dict[str, str]: Health result.
+
+    Raises:
+        None.
+    """
     return {"status": "ok"}
 
 
 @router.get("/ready", responses={503: {"description": "Dependencies unavailable"}})
 async def ready(request: Request) -> JSONResponse:
+    """Check required dependencies and record the last completed readiness probe.
+
+    Args:
+        request (Request): Incoming request and its scoped state.
+
+    Returns:
+        JSONResponse: Ready result.
+
+    Raises:
+        None.
+    """
     state = request.app.state
     available = await state.readiness.execute()
     # Only completed checks move the heartbeat. A cancelled or stalled probe

@@ -1,9 +1,31 @@
+"""Establish request correlation and isolate context until the response completes.
+
+Import RequestContextMiddleware from middlewares.request.context. Install the middleware through the application middleware factory.
+
+Class:
+    RequestContextMiddleware: Establish request correlation and isolate context until the response completes.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from middlewares.request.context import RequestContextMiddleware
+    >>> from inspect import signature
+    >>> 'request' in signature(RequestContextMiddleware.dispatch).parameters
+    True
+"""
+
 import time
 from typing import Any
 from uuid import uuid4
 
+from abstractions.dependency import dependency_scope
 from constants.middleware import MiddlewareHeader
 from constants.request_headers import correlation_headers, verified_headers
+from dependencies.dto import dto_type
 from dtos.middleware.request_context import PreRequestContext
 from middlewares.request.abstraction import IRequestMiddleware
 from startup import logger
@@ -14,11 +36,67 @@ from utilities.request.response import error_response
 
 
 class RequestContextMiddleware(IRequestMiddleware):
+    """Establish request correlation and isolate context until the response completes.
+
+    Attributes:
+        signer (DeviceHMAC): Signer.
+
+    Methods:
+        dispatch(request, call_next) (Any): Dispatch request context middleware.
+
+    Example:
+        >>> from middlewares.request.context import RequestContextMiddleware
+        >>> from inspect import signature
+        >>> 'request' in signature(RequestContextMiddleware.dispatch).parameters
+        True
+    """
+
     def __init__(self, app: Any, *, signer: DeviceHMAC):
+        """Initialize RequestContextMiddleware with app, signer.
+
+        Args:
+            app (Any): Application that owns the request lifecycle.
+            signer (DeviceHMAC): Signer.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         super().__init__(app)
         self.signer = signer
 
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        """Apply request context to the ASGI exchange.
+
+        Args:
+            scope (Any): Context shared for this operation.
+            receive (Any): Callback that reads the next ASGI event.
+            send (Any): Callback that forwards an outgoing ASGI event.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
+        with dependency_scope(getattr(scope.get("app"), "dependency_overrides", {})):
+            await super().__call__(scope, receive, send)
+
     async def dispatch(self, request: Any, call_next: Any) -> Any:
+        """Dispatch request context middleware.
+
+        Args:
+            request (Any): Incoming request and its scoped state.
+            call_next (Any): Next handler in the middleware chain.
+
+        Returns:
+            Any: Response returned to the caller.
+
+        Raises:
+            None.
+        """
         started_at = time.perf_counter()
         urn = str(uuid4())
         fields, error = verified_headers(request.headers, self.signer)
@@ -27,7 +105,7 @@ class RequestContextMiddleware(IRequestMiddleware):
         pre = (
             None
             if error
-            else PreRequestContext.from_verified(
+            else dto_type(PreRequestContext).from_verified(
                 urn, reference, fields["device_fingerprint"], fields["idempotency_key"]
             )
         )

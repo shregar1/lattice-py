@@ -1,3 +1,26 @@
+"""Test release behavior.
+
+Run these cases with python -m pytest tests/test_release.py.
+
+Class:
+    None.
+
+Method:
+    auth(app, subject='owner', role='ADMIN', **claims) (dict): Return auth.
+    test_rotate_signing_keys() (None): Verify that rotate signing keys.
+    test_s3_probe_single_flight_after_timeouts() (None): Verify that s3 probe single flight after timeouts.
+    test_metrics_are_private_and_aggregate(tmp_path) (None): Verify that metrics are private and aggregate.
+    test_scanner_protocol(tmp_path, monkeypatch) (None): Verify that scanner protocol.
+    test_no_unscanned_writes(tmp_path) (None): Verify that no unscanned writes.
+    test_optional_metadata_enforces_owner_tenant_and_agent(tmp_path, monkeypatch) (None): Verify that optional metadata enforces owner tenant and agent.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import asyncio
 import jwt
 import pytest
@@ -12,26 +35,50 @@ from fastapi.testclient import TestClient
 from app import Application
 from configurations.runtime import Settings
 from constants.api.definition import APIDefinition
+from constants.layer.utility import Utility
+from dependencies.utility import UtilityDependency
 from dtos.configuration.auth.agent import AgentConfigurationDTO
-from exceptions.http import BadInputException
+from exceptions.app import BadInputException
 from utilities.document.scanner import DocumentScanner, ScanUnavailable
 from utilities.hmac import DeviceHMAC
-from utilities.security.jwt import JWTUtility
-from utilities.security.key import KeyUtility
-from utilities.storage.s3 import S3StorageUtility
 
 
 def auth(app, subject="owner", role="ADMIN", **claims):
+    """Return auth.
+
+    Args:
+        app (Any): Application that owns the request lifecycle.
+        subject (str): Subject.
+        role (str): Access level assigned to the principal.
+        claims (dict): Claims.
+
+    Returns:
+        dict: Auth result.
+
+    Raises:
+        None.
+    """
     token = app.state.jwt.create_access_token(subject, user_type_code=role, **claims)
     return {"Authorization": f"Bearer {token}"}
 
 
 def test_rotate_signing_keys():
-    old = JWTUtility("a" * 40, "b" * 40)
-    both = JWTUtility(
+    """Verify that rotate signing keys.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
+    old = UtilityDependency(Utility.JWT).resolve("a" * 40, "b" * 40)
+    both = UtilityDependency(Utility.JWT).resolve(
         "c" * 40, "d" * 40, previous_secret=old.secret, previous_refresh_secret=old.refresh_secret
     )
-    current = JWTUtility(both.secret, both.refresh_secret)
+    current = UtilityDependency(Utility.JWT).resolve(both.secret, both.refresh_secret)
     assert both.decode_access_token(old.create_access_token("alice"))["sub"] == "alice"
     assert both.decode_refresh_token(old.create_refresh_token("alice"))["sub"] == "alice"
     assert current.decode_access_token(both.create_access_token("alice"))["sub"] == "alice"
@@ -52,14 +99,36 @@ def test_rotate_signing_keys():
 
 @pytest.mark.asyncio
 async def test_s3_probe_single_flight_after_timeouts():
+    """Verify that s3 probe single flight after timeouts.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     started = threading.Event()
     finish = threading.Event()
 
     def slow(**_):
+        """Process slow.
+
+        Args:
+            _ (dict): _.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         started.set()
         finish.wait(5)
 
-    store = S3StorageUtility(bucket="test")
+    store = UtilityDependency(Utility.STORAGE_S3).resolve(bucket="test")
     store._client = Mock()
     store._client.head_bucket.side_effect = slow
     requests = [asyncio.create_task(store.ready()) for _ in range(4)]
@@ -81,6 +150,17 @@ async def test_s3_probe_single_flight_after_timeouts():
 
 
 def test_metrics_are_private_and_aggregate(tmp_path):
+    """Verify that metrics are private and aggregate.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     token = secrets.token_urlsafe(40)
     app = Application(Settings(local_directory=tmp_path, metrics_token=token))
     with TestClient(
@@ -98,6 +178,18 @@ def test_metrics_are_private_and_aggregate(tmp_path):
 
 @pytest.mark.asyncio
 async def test_scanner_protocol(tmp_path, monkeypatch):
+    """Verify that scanner protocol.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     scanner = DocumentScanner(tmp_path / "socket")
     writer = Mock(drain=AsyncMock(), wait_closed=AsyncMock())
     reader = AsyncMock()
@@ -124,6 +216,17 @@ async def test_scanner_protocol(tmp_path, monkeypatch):
 
 
 def test_no_unscanned_writes(tmp_path):
+    """Verify that no unscanned writes.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     app = Application(Settings(local_directory=tmp_path, scanner_socket=tmp_path / "clamd"))
     app.state.scanner = AsyncMock()
     app.state.scanner.ready.return_value = False
@@ -143,8 +246,20 @@ def test_no_unscanned_writes(tmp_path):
 
 
 def test_optional_metadata_enforces_owner_tenant_and_agent(tmp_path, monkeypatch):
+    """Verify that optional metadata enforces owner tenant and agent.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     agent = "DOCUMENT_READER"
-    keys = KeyUtility()
+    keys = UtilityDependency(Utility.KEY).resolve()
     first, second = keys.generate(), keys.generate()
     config = AgentConfigurationDTO.model_validate(
         {

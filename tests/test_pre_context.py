@@ -1,3 +1,20 @@
+"""Test pre context behavior.
+
+Run these cases with python -m pytest tests/test_pre_context.py.
+
+Class:
+    PreRequestContextTests: Exercise pre request context behavior.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 from unittest import TestCase
 from uuid import uuid4
 
@@ -8,7 +25,30 @@ from tests.abstraction import ITest
 
 
 class PreRequestContextTests(ITest, TestCase):
+    """Exercise pre request context behavior.
+
+    Attributes:
+        None.
+
+    Methods:
+        test_matching_immutable_fields_and_identity_enrichment() (None): Verify that matching immutable fields and identity enrichment.
+
+    Example:
+        None.
+    """
+
     def test_matching_immutable_fields_and_identity_enrichment(self):
+        """Verify that matching immutable fields and identity enrichment.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         pre = PreRequestContext.from_verified(uuid4().hex, "reference", "verified-device")
         self.assertIsNone(pre.idempotency_key)
         self.assertNotIn("verified-device", pre.model_dump_json())

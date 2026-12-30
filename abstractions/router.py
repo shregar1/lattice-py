@@ -1,3 +1,24 @@
+"""Provide router abstractions operations.
+
+Import add_api, with_status, API_ATTRIBUTE from abstractions.router.
+
+Class:
+    None.
+
+Method:
+    add_api(router, endpoint, name, definition, dependencies) (None): Add api.
+    with_status(response, status_code) (Any): Return with status.
+
+Var:
+    API_ATTRIBUTE (str): Named value for api attribute.
+
+Example:
+    >>> from abstractions.router import add_api
+    >>> from inspect import signature
+    >>> 'router' in signature(add_api).parameters
+    True
+"""
+
 from collections.abc import Callable, Sequence
 from typing import Any, TYPE_CHECKING
 
@@ -19,15 +40,43 @@ def add_api(
     definition: "APIDTO",
     dependencies: Sequence[params.Depends],
 ) -> None:
+    """Add api.
+
+    Args:
+        router (APIRouter): Router that receives endpoint registrations.
+        endpoint (Callable): Endpoint.
+        name (str): Name that identifies the requested item.
+        definition ('APIDTO'): Definition.
+        dependencies (Sequence[params.Depends]): Inputs required before this operation can run.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     from constants.api.agent_action import AgentAction
+    from dependencies.exception import ExceptionDependency
     from exceptions.http.errors import ForbiddenException, UnauthorizedException
 
     async def require_role(connection: HTTPConnection) -> None:
+        """Require role.
+
+        Args:
+            connection (HTTPConnection): Open database connection for this unit of work.
+
+        Returns:
+            None.
+
+        Raises:
+            UnauthorizedException: Sign in to continue.
+            ForbiddenException: Access forbidden.
+        """
         claims = getattr(connection.state, "claims", None)
         if not claims:
-            raise UnauthorizedException("Sign in to continue")
+            raise ExceptionDependency.create(UnauthorizedException, "Sign in to continue")
         if claims.get("user_type_code") not in definition.user_types:
-            raise ForbiddenException("Access forbidden")
+            raise ExceptionDependency.create(ForbiddenException, "Access forbidden")
 
     if definition.agent_access.action != AgentAction.LOGIN:
         dependencies = [Depends(require_role), *dependencies]
@@ -60,6 +109,18 @@ def add_api(
 def with_status(response: Any, status_code: int) -> Any:
     # FastAPI sets the status only when the controller returns plain data.
     # An error or a redirect keeps its own status.
+    """Return with status.
+
+    Args:
+        response (Any): Response sent to the caller.
+        status_code (int): HTTP status sent to the caller.
+
+    Returns:
+        Any: With status result.
+
+    Raises:
+        None.
+    """
     if not isinstance(response, Response) or not 200 <= response.status_code < 300:
         return response
     if is_body_allowed_for_status_code(status_code):

@@ -1,14 +1,37 @@
+"""Persist document metadata and coordinate concurrent upload claims.
+
+Import UploadRepository from repositories.upload. Obtain the repository through its dependency provider.
+
+Class:
+    UploadRepository: Persist document metadata and coordinate concurrent upload claims.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from repositories.upload import UploadRepository
+    >>> callable(UploadRepository.ready)
+    True
+"""
+
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from fastapi import Depends
 from sqlalchemy import ColumnElement, and_, insert, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from constants.exception import ExceptionMessage
-from exceptions.http import BadGatewayException, ConflictException, ForbiddenException
+from constants.layer.model import Model
+from dependencies.exception import ExceptionDependency
+from dependencies.model import ModelDependency
+from exceptions.app import BadGatewayException, ConflictException, ForbiddenException
 from models.document import Document
 from repositories.abstraction import ISQLRepository
 from repositories.storage_binding import StorageMismatch, require_binding
@@ -32,32 +55,109 @@ _READINESS = text("""
 """)
 
 
+_MODEL = Depends(ModelDependency(Model.DOCUMENT))
+
+
 class UploadRepository(ISQLRepository):
-    def __init__(self, *, storage: S3StorageUtility | None = None, **kwargs: Any) -> None:
-        super().__init__(model=Document, **kwargs)
+    """Persist document metadata and coordinate concurrent upload claims.
+
+    Attributes:
+        storage (S3StorageUtility | None): Backend responsible for reading and writing data.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        ready() (bool): Return ready for UploadRepository.
+        attempt(urn, key, bucket) (AsyncIterator[None]): Reserve before PUT. Rollback restores the reservation for later reconciliation.
+        claim_upload(urn) (AsyncIterator[None]): Claim upload.
+        forget_attempt(key) (None): Process forget attempt for UploadRepository.
+        committed_objects() (AsyncIterator[tuple[str, str | None]]): Return committed objects for UploadRepository.
+        committed_keys() (AsyncIterator[str]): Return committed keys for UploadRepository.
+        stale_keys(bucket) (AsyncIterator[str]): Return stale keys for UploadRepository.
+        claim_cleanup(bucket, key) (AsyncIterator[bool]): Claim cleanup.
+        record(urn, owner, storage_key, file_name, content_type, size_bytes, created_at, sha256=None, replay_key_hash=None) (Document): Store metadata for an uploaded document.
+
+    Example:
+        >>> from repositories.upload import UploadRepository
+        >>> callable(UploadRepository.ready)
+        True
+    """
+
+    def __init__(
+        self, *, model: type[Document] = _MODEL, storage: S3StorageUtility | None = None, **kwargs: Any
+    ) -> None:
+        """Initialize UploadRepository with model, storage, kwargs.
+
+        Args:
+            model (type[Document]): Model type used to represent stored records.
+            storage (S3StorageUtility | None): Backend responsible for reading and writing data.
+            kwargs (Any): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
+        super().__init__(model=_MODEL.dependency.resolve() if model is _MODEL else model, **kwargs)
         self.storage = storage
 
     def _belongs_to(self, row: Mapping[str, Any], user_urn: str) -> ColumnElement[bool]:
+        """Return belongs to for UploadRepository.
+
+        Args:
+            row (Mapping[str, Any]): Row.
+            user_urn (str): Stable identifier of the authenticated user.
+
+        Returns:
+            ColumnElement[bool]: Belongs to result for UploadRepository.
+
+        Raises:
+            None.
+        """
         return and_(
             row["owner"] == user_urn,
             row["tenant_urn"].is_not_distinct_from(get_request_context("tenant_urn")),
         )
 
     async def ready(self) -> bool:
+        """Return ready for UploadRepository.
+
+        Args:
+            None.
+
+        Returns:
+            bool: Whether the ready check succeeds.
+
+        Raises:
+            None.
+        """
         try:
             async with self.postgres_database.transaction() as connection:
                 if self.storage is not None:
                     await require_binding(
                         self.postgres_database, self.storage.bucket, self.storage.endpoint_url
                     )
-                await connection.execute(select(Document.__table__).limit(0))
+                await connection.execute(select(self.model.__table__).limit(0))
                 return bool((await connection.execute(_READINESS)).scalar_one())
         except (SQLAlchemyError, OSError, StorageMismatch, ValueError):
             return False
 
     @asynccontextmanager
     async def attempt(self, urn: UUID, key: str, bucket: str) -> AsyncIterator[None]:
-        """Reserve before PUT. Rollback restores the reservation for later reconciliation."""
+        """Reserve before PUT. Rollback restores the reservation for later reconciliation.
+
+        Args:
+            urn (UUID): Stable resource or transaction identifier.
+            key (str): Lookup key for the requested entry.
+            bucket (str): Object storage bucket.
+
+        Returns:
+            AsyncIterator[None]: Values yielded during attempt.
+
+        Raises:
+            RuntimeError: An upload attempt must own its transaction. Upload reservation is unavailable.
+            BadGatewayException: Document storage is unavailable.
+        """
         db = self.postgres_database
         if db.current_connection is not None:
             raise RuntimeError("An upload attempt must own its transaction")
@@ -66,7 +166,9 @@ class UploadRepository(ISQLRepository):
             try:
                 await require_binding(db, bucket, self.storage.endpoint_url)
             except StorageMismatch as exc:
-                raise BadGatewayException("Document storage is unavailable") from exc
+                raise ExceptionDependency.create(
+                    BadGatewayException, "Document storage is unavailable"
+                ) from exc
         await db.execute(
             text("""INSERT INTO public.upload_attempt (storage_key, urn, bucket)
                     VALUES (:key, :urn, :bucket)""").bindparams(key=key, urn=urn, bucket=bucket)
@@ -84,6 +186,18 @@ class UploadRepository(ISQLRepository):
 
     @asynccontextmanager
     async def claim_upload(self, urn: UUID) -> AsyncIterator[None]:
+        """Claim upload.
+
+        Args:
+            urn (UUID): Stable resource or transaction identifier.
+
+        Returns:
+            AsyncIterator[None]: Values yielded during claim upload.
+
+        Raises:
+            RuntimeError: Upload claim requires an active attempt.
+            ConflictException: Document upload in progress, retry with the same key.
+        """
         connection = self.postgres_database.current_connection
         if connection is None:
             raise RuntimeError("Upload claim requires an active attempt")
@@ -92,29 +206,75 @@ class UploadRepository(ISQLRepository):
             {"target": f"document:{urn}"},
         )
         if not locked:
-            raise ConflictException("Document upload in progress, retry with the same key")
+            raise ExceptionDependency.create(
+                ConflictException, "Document upload in progress, retry with the same key"
+            )
         yield
 
     async def forget_attempt(self, key: str) -> None:
+        """Process forget attempt for UploadRepository.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         await self.postgres_database.execute(
             text("DELETE FROM public.upload_attempt WHERE storage_key = :key").bindparams(key=key)
         )
 
     async def committed_objects(self) -> AsyncIterator[tuple[str, str | None]]:
+        """Return committed objects for UploadRepository.
+
+        Args:
+            None.
+
+        Returns:
+            AsyncIterator[tuple[str, str | None]]: Values yielded during committed objects.
+
+        Raises:
+            None.
+        """
         cursor = ""
-        keys = Document.__table__.c.storage_key
+        keys = self.model.__table__.c.storage_key
         while batch := await self.postgres_database.fetch(
-            select(keys, Document.__table__.c.sha256).where(keys > cursor).order_by(keys).limit(200)
+            select(keys, self.model.__table__.c.sha256).where(keys > cursor).order_by(keys).limit(200)
         ):
             for row in batch:
                 cursor = row["storage_key"]
                 yield cursor, row["sha256"]
 
     async def committed_keys(self) -> AsyncIterator[str]:
+        """Return committed keys for UploadRepository.
+
+        Args:
+            None.
+
+        Returns:
+            AsyncIterator[str]: Values yielded during committed keys.
+
+        Raises:
+            None.
+        """
         async for key, _ in self.committed_objects():
             yield key
 
     async def stale_keys(self, bucket: str) -> AsyncIterator[str]:
+        """Return stale keys for UploadRepository.
+
+        Args:
+            bucket (str): Object storage bucket.
+
+        Returns:
+            AsyncIterator[str]: Values yielded during stale keys.
+
+        Raises:
+            None.
+        """
         cursor = ""
         query = text("""
             SELECT storage_key FROM public.upload_attempt a
@@ -132,6 +292,18 @@ class UploadRepository(ISQLRepository):
     async def claim_cleanup(self, bucket: str, key: str) -> AsyncIterator[bool]:
         # Repeat eligibility under a row lock. A live upload has already locked
         # its own row, even when it has been in flight longer than 24 hours.
+        """Claim cleanup.
+
+        Args:
+            bucket (str): Object storage bucket.
+            key (str): Lookup key for the requested entry.
+
+        Returns:
+            AsyncIterator[bool]: Values yielded during claim cleanup.
+
+        Raises:
+            None.
+        """
         query = text("""
             SELECT a.storage_key FROM public.upload_attempt a
             WHERE bucket = :bucket AND a.storage_key = :key
@@ -161,10 +333,29 @@ class UploadRepository(ISQLRepository):
         replay_key_hash: str | None = None,
     ) -> Document:
         # Both sides of this ownership check are known before opening a connection.
+        """Store metadata for an uploaded document.
+
+        Args:
+            urn (UUID): Stable resource or transaction identifier.
+            owner (str): Principal or squad responsible for this resource.
+            storage_key (str): Storage key.
+            file_name (str): File name.
+            content_type (str): Media type of the payload.
+            size_bytes (int): Size bytes.
+            created_at (datetime): Time the record was created.
+            sha256 (str | None): Sha256.
+            replay_key_hash (str | None): Replay key hash.
+
+        Returns:
+            Document: Record result for UploadRepository.
+
+        Raises:
+            ForbiddenException: When user and owner != str(user) evaluates to true.
+        """
         user = get_request_context("user_urn")
         if user and owner != str(user):
-            raise ForbiddenException(ExceptionMessage.FORBIDDEN)
-        table = Document.__table__
+            raise ExceptionDependency.create(ForbiddenException, ExceptionMessage.FORBIDDEN)
+        table = self.model.__table__
         query = insert(table).values(
             urn=urn,
             owner=owner,
@@ -182,4 +373,15 @@ class UploadRepository(ISQLRepository):
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return "UploadRepository"

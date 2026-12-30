@@ -1,4 +1,19 @@
-"""Delete HTTP transaction summaries past their retention period."""
+"""Delete HTTP transaction summaries past their retention period.
+
+Run python -m scripts.prune_logs from the repository root.
+
+Class:
+    None.
+
+Method:
+    main() (None): Run the prune logs command using the supplied command-line options.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
 
 import argparse
 import asyncio
@@ -6,13 +21,25 @@ import os
 
 from dotenv import load_dotenv
 
+from constants.layer.utility import Utility
+from dependencies.utility import UtilityDependency
 from repositories.retention import prune
-from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.database.target import postgres_url
 
 
 async def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Run the prune logs command using the supplied command-line options.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("--days", type=int, default=90, help="Keep transaction summaries this long.")
     parser.add_argument(
         "--staff-days",
@@ -26,7 +53,7 @@ async def main() -> None:
     url = os.getenv("DATABASE_URL")
     if not url:
         parser.error("Set DATABASE_URL before pruning logs")
-    database = PostgresDatabaseUtility(postgres_url(url))
+    database = UtilityDependency(Utility.POSTGRES_DATABASE).resolve(postgres_url(url))
     try:
         print(f"transaction_log pruned={await prune(database, 'transaction_log', options.days)}")
         if options.staff_days is not None:

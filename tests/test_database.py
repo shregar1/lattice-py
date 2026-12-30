@@ -1,3 +1,24 @@
+"""Test database behavior.
+
+Run these cases with python -m pytest tests/test_database.py.
+
+Class:
+    Line: Provide a line fixture for database tests.
+
+Method:
+    test_postgres_ddl_enforces_field_rules() (None): Verify that postgres ddl enforces field rules.
+    test_document_migration_has_the_generated_constraints() (None): Verify that document migration has the generated constraints.
+    test_lock_requires_a_service_transaction() (None): Verify that lock requires a service transaction.
+    test_nested_transactions_reuse_only_the_calling_tasks_connection(monkeypatch) (None): Verify that nested transactions reuse only the calling tasks connection.
+    test_postgres_engine_receives_positive_timeouts(monkeypatch) (None): Verify that postgres engine receives positive timeouts.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import asyncio
 import pytest
 from contextlib import asynccontextmanager
@@ -16,6 +37,22 @@ from utilities.database.postgres import PostgresDatabaseUtility
 
 
 class Line(IModel):
+    """Provide a line fixture for database tests.
+
+    Attributes:
+        id (int): Id.
+        document_id (int): Identifier for the document.
+        units (int): Units.
+        code (str): Machine-readable code.
+        state (Literal['new', 'final']): Resources attached to the application instance.
+
+    Methods:
+        None.
+
+    Example:
+        None.
+    """
+
     __tablename__ = "test_line"
 
     id: int
@@ -26,6 +63,17 @@ class Line(IModel):
 
 
 def test_postgres_ddl_enforces_field_rules():
+    """Verify that postgres ddl enforces field rules.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     sql = str(CreateTable(Line.__table__).compile(dialect=dialect()))
     assert "FOREIGN KEY(document_id) REFERENCES public.document (id)" in sql
     assert "CHECK (units > 0 AND units < 11)" in sql
@@ -36,6 +84,17 @@ def test_postgres_ddl_enforces_field_rules():
 
 
 def test_document_migration_has_the_generated_constraints():
+    """Verify that document migration has the generated constraints.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     sql = "\n".join(_scripts().values())
     for column in Document.__table__.c:
         assert column.name in sql
@@ -48,6 +107,17 @@ def test_document_migration_has_the_generated_constraints():
 
 @pytest.mark.asyncio
 async def test_lock_requires_a_service_transaction():
+    """Verify that lock requires a service transaction.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     repo = UploadRepository(postgres_database=PostgresDatabaseUtility())
     with pytest.raises(RuntimeError, match="transaction"):
         await repo.lock(1)
@@ -55,16 +125,49 @@ async def test_lock_requires_a_service_transaction():
 
 @pytest.mark.asyncio
 async def test_nested_transactions_reuse_only_the_calling_tasks_connection(monkeypatch):
+    """Verify that nested transactions reuse only the calling tasks connection.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        ValueError: Cancel service operation.
+    """
     engine = Mock()
 
     @asynccontextmanager
     async def begin():
+        """Return begin.
+
+        Args:
+            None.
+
+        Returns:
+            Iterator: Values yielded during begin.
+
+        Raises:
+            None.
+        """
         connection = Mock()
         connection.begin_nested.return_value = begin_savepoint()
         yield connection
 
     @asynccontextmanager
     async def begin_savepoint():
+        """Return begin savepoint.
+
+        Args:
+            None.
+
+        Returns:
+            Iterator: Values yielded during begin savepoint.
+
+        Raises:
+            None.
+        """
         yield
 
     engine.begin = begin
@@ -72,6 +175,17 @@ async def test_nested_transactions_reuse_only_the_calling_tasks_connection(monke
     database = PostgresDatabaseUtility("postgresql://unused")
 
     async def child_task():
+        """Return child task.
+
+        Args:
+            None.
+
+        Returns:
+            Any: Child returned to the caller.
+
+        Raises:
+            None.
+        """
         assert database.current_connection is None
         async with database.transaction() as child:
             return child
@@ -88,6 +202,17 @@ async def test_nested_transactions_reuse_only_the_calling_tasks_connection(monke
 
 
 def test_postgres_engine_receives_positive_timeouts(monkeypatch):
+    """Verify that postgres engine receives positive timeouts.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     factory = Mock()
     monkeypatch.setattr("utilities.database.postgres.create_async_engine", factory)
     monkeypatch.setenv("POSTGRES_POOL_TIMEOUT_SECONDS", "7")

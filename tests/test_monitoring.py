@@ -1,3 +1,22 @@
+"""Test monitoring behavior.
+
+Run these cases with python -m pytest tests/test_monitoring.py.
+
+Class:
+    None.
+
+Method:
+    test_only_completed_readiness_checks_advance_heartbeat(tmp_path, monkeypatch) (None): Verify that only completed readiness checks advance heartbeat.
+    test_timer_service_reports_outcome_and_recovers(tmp_path, monkeypatch, timer) (None): Verify that timer service reports outcome and recovers.
+    test_failed_timer_metric_publication_preserves_previous_snapshot(tmp_path, monkeypatch) (None): Verify that failed timer metric publication preserves previous snapshot.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import asyncio
 import httpx
 import pytest
@@ -12,6 +31,18 @@ from utilities.hmac import DeviceHMAC
 
 @pytest.mark.asyncio
 async def test_only_completed_readiness_checks_advance_heartbeat(tmp_path, monkeypatch):
+    """Verify that only completed readiness checks advance heartbeat.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     now = 100
     monkeypatch.setattr("controllers.health.routes.time", lambda: now)
     token = "m" * 40
@@ -29,6 +60,17 @@ async def test_only_completed_readiness_checks_advance_heartbeat(tmp_path, monke
     ):
 
         async def heartbeat():
+            """Return heartbeat.
+
+            Args:
+                None.
+
+            Returns:
+                int: Heartbeat result.
+
+            Raises:
+                None.
+            """
             result = await client.get("/metrics", headers={"Authorization": f"Bearer {token}"})
             assert result.status_code == 200
             metric = "lattice_readiness_last_check_timestamp_seconds "
@@ -49,6 +91,17 @@ async def test_only_completed_readiness_checks_advance_heartbeat(tmp_path, monke
         entered = asyncio.Event()
 
         async def blocked():
+            """Process blocked.
+
+            Args:
+                None.
+
+            Returns:
+                None.
+
+            Raises:
+                None.
+            """
             entered.set()
             await asyncio.Event().wait()
 
@@ -63,6 +116,19 @@ async def test_only_completed_readiness_checks_advance_heartbeat(tmp_path, monke
 
 @pytest.mark.parametrize("timer", ["backup", "reconcile", "prune"])
 def test_timer_service_reports_outcome_and_recovers(tmp_path, monkeypatch, timer):
+    """Verify that timer service reports outcome and recovers.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        timer (Any): Test fixture for timer.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     service = Path(__file__).resolve().parents[1] / "deploy" / f"lattice-{timer}.service"
     config = service.read_text()
     assert f"StateDirectory=lattice-metrics/{timer}\n" in config
@@ -89,11 +155,34 @@ def test_timer_service_reports_outcome_and_recovers(tmp_path, monkeypatch, timer
 
 
 def test_failed_timer_metric_publication_preserves_previous_snapshot(tmp_path, monkeypatch):
+    """Verify that failed timer metric publication preserves previous snapshot.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     timer_metrics.publish(tmp_path, "backup", "success")
     path = tmp_path / "lattice_backup.prom"
     previous = path.read_bytes()
 
     def fail_replace(*args):
+        """Process fail replace.
+
+        Args:
+            args (tuple): Additional positional arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            OSError: Unavailable.
+        """
         raise OSError("unavailable")
 
     monkeypatch.setattr(Path, "replace", fail_replace)

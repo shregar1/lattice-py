@@ -1,3 +1,22 @@
+"""Provide reusable redis operations.
+
+Import RedisUtility, close_redis from utilities.cache.redis.
+
+Class:
+    RedisUtility: Provide reusable redis operations.
+
+Method:
+    close_redis(client) (None): Retry only teardown. Redis also uses the short connect timeout for socket close.
+
+Var:
+    None.
+
+Example:
+    >>> from utilities.cache.redis import RedisUtility
+    >>> hasattr(RedisUtility, "MAX_FALLBACK_ENTRIES")
+    True
+"""
+
 import json
 import logging
 from collections import OrderedDict
@@ -13,7 +32,17 @@ from utilities.env import first_env
 
 
 async def close_redis(client: Redis) -> None:
-    """Retry only teardown. Redis also uses the short connect timeout for socket close."""
+    """Retry only teardown. Redis also uses the short connect timeout for socket close.
+
+    Args:
+        client (Redis): Client used to communicate with the underlying service.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     try:
         await client.aclose()
     except RedisTimeout:
@@ -22,6 +51,30 @@ async def close_redis(client: Redis) -> None:
 
 
 class RedisUtility(ICacheUtility):
+    """Provide reusable redis operations.
+
+    Attributes:
+        MAX_FALLBACK_ENTRIES (int): Named value for max fallback entries.
+        prefix (bool): Prefix.
+        client (Any): Client used to communicate with the underlying service.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        get(key) (Any): Get redis utility.
+        set(key, value, ttl_seconds=300, nx=False) (bool): Set redis utility.
+        getdel(key) (Any): Return getdel for RedisUtility.
+        expire(key, ttl_seconds) (bool): Expire redis utility.
+        increment(key) (int): Increment redis utility.
+        delete(key) (None): Delete redis utility.
+        delete_prefix(prefix) (int): Delete prefix.
+        close() (None): Close redis utility.
+
+    Example:
+        >>> from utilities.cache.redis import RedisUtility
+        >>> hasattr(RedisUtility, "MAX_FALLBACK_ENTRIES")
+        True
+    """
+
     MAX_FALLBACK_ENTRIES: int = 512
 
     def __init__(
@@ -32,6 +85,21 @@ class RedisUtility(ICacheUtility):
         *args: Any,
         **kwargs: Any,
     ) -> None:
+        """Initialize RedisUtility.
+
+        Args:
+            url (str | None): Destination or resource address.
+            prefix (str | None): Prefix.
+            client (Redis | None): Client used to communicate with the underlying service.
+            args (Any): Additional positional arguments.
+            kwargs (Any): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         super().__init__(*args, **kwargs)
         self.prefix = prefix or first_env("REDIS_PREFIX", default="lattice:")
         if url is None:
@@ -50,12 +118,45 @@ class RedisUtility(ICacheUtility):
         self._memory: OrderedDict[str, tuple[str, float | None]] = OrderedDict()
 
     def _key(self, key: str) -> str:
+        """Return key for RedisUtility.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+
+        Returns:
+            str: Key result for RedisUtility.
+
+        Raises:
+            None.
+        """
         return f"{self.prefix}{key}"
 
     def _warn(self, exc: Exception) -> None:
+        """Warn redis utility.
+
+        Args:
+            exc (Exception): Exception being handled.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.logger.warning(f"Redis unavailable, using process memory ({type(exc).__name__})")
 
     def _memory_get(self, key: str) -> str | None:
+        """Return memory get for RedisUtility.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+
+        Returns:
+            str | None: Memory get result for RedisUtility.
+
+        Raises:
+            None.
+        """
         value, expires_at = self._memory.get(key, (None, None))
         if expires_at is not None and expires_at <= monotonic():
             self._memory.pop(key, None)
@@ -63,12 +164,36 @@ class RedisUtility(ICacheUtility):
         return value
 
     def _memory_set(self, key: str, value: str, ttl_seconds: int | None) -> None:
+        """Process memory set for RedisUtility.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+            value (str): Value to process.
+            ttl_seconds (int | None): Ttl seconds.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self._memory[key] = (value, monotonic() + ttl_seconds if ttl_seconds is not None else None)
         self._memory.move_to_end(key)
         while len(self._memory) > self.MAX_FALLBACK_ENTRIES:
             self._memory.popitem(last=False)
 
     async def get(self, key: str) -> Any:
+        """Get redis utility.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+
+        Returns:
+            Any: Get result for RedisUtility.
+
+        Raises:
+            None.
+        """
         key = self._key(key)
         if self.client is not None:
             try:
@@ -81,6 +206,20 @@ class RedisUtility(ICacheUtility):
         return None if value is None else json.loads(value)
 
     async def set(self, key: str, value: Any, ttl_seconds: int | None = 300, nx: bool = False) -> bool:
+        """Set redis utility.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+            value (Any): Value to process.
+            ttl_seconds (int | None): Ttl seconds.
+            nx (bool): Nx.
+
+        Returns:
+            bool: Whether the set check succeeds.
+
+        Raises:
+            ValueError: Ttl_seconds must be positive or None.
+        """
         if ttl_seconds is not None and ttl_seconds <= 0:
             raise ValueError("ttl_seconds must be positive or None")
         key, payload = self._key(key), json.dumps(value)
@@ -100,6 +239,17 @@ class RedisUtility(ICacheUtility):
         return True
 
     async def getdel(self, key: str) -> Any:
+        """Return getdel for RedisUtility.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+
+        Returns:
+            Any: Getdel result for RedisUtility.
+
+        Raises:
+            None.
+        """
         full_key = self._key(key)
         if self.client is not None:
             # An ambiguous consume must not be retried against a local copy.
@@ -111,6 +261,18 @@ class RedisUtility(ICacheUtility):
         return None if value is None else json.loads(value)
 
     async def expire(self, key: str, ttl_seconds: int) -> bool:
+        """Expire redis utility.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+            ttl_seconds (int): Ttl seconds.
+
+        Returns:
+            bool: Whether the expire check succeeds.
+
+        Raises:
+            None.
+        """
         key = self._key(key)
         if self.client is not None:
             try:
@@ -129,6 +291,17 @@ class RedisUtility(ICacheUtility):
         return True
 
     async def increment(self, key: str) -> int:
+        """Increment redis utility.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+
+        Returns:
+            int: Increment result for RedisUtility.
+
+        Raises:
+            None.
+        """
         key = self._key(key)
         if self.client is not None:
             try:
@@ -147,6 +320,17 @@ class RedisUtility(ICacheUtility):
         return total
 
     async def delete(self, key: str) -> None:
+        """Delete redis utility.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         key = self._key(key)
         self._memory.pop(key, None)
         if self.client is not None:
@@ -156,6 +340,17 @@ class RedisUtility(ICacheUtility):
                 self._warn(exc)
 
     async def delete_prefix(self, prefix: str) -> int:
+        """Delete prefix.
+
+        Args:
+            prefix (str): Prefix.
+
+        Returns:
+            int: Delete prefix result for RedisUtility.
+
+        Raises:
+            None.
+        """
         prefix = self._key(prefix)
         local = [key for key in self._memory if key.startswith(prefix)]
         for key in local:
@@ -172,9 +367,31 @@ class RedisUtility(ICacheUtility):
         return deleted
 
     async def close(self) -> None:
+        """Close redis utility.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         if self.client is not None and self._owns_client:
             await close_redis(self.client)
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return type(self).__name__

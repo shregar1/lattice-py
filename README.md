@@ -72,7 +72,7 @@ make run
 
 Configure your browser to send `X-Reference-ID` and the issued `X-Device-Fingerprint` on loopback requests for both the docs and the schema. Open [the development API docs](http://127.0.0.1:8000/docs). `main:app` loads `.env` and builds the server with `app.Application()`. The `lattice-api` command also runs it. With no service URLs or bucket configured, the development app writes a UUID-named `.bin` object and a `.json` metadata record under `LOCAL_DOCUMENT_DIR`. Signing keys left empty in development are random for each app instance.
 
-`make simulate` runs the API in memory with a temporary directory, its own signing keys and no remote services. It verifies missing credentials, a successful upload and a duplicate. The installed command is `lattice-simulate --strict`. Strict mode fails on errors, an empty suite or a missing API journey.
+The installed equivalent of `make simulate` is `lattice-simulate --strict`. See [Simulation and adversarial testing](#simulation-and-adversarial-testing) for expected results and how to replay failures.
 
 ### Try an authenticated upload
 
@@ -91,7 +91,41 @@ A successful request returns 201 with the document's URN, filename, content type
 
 ## Verify changes
 
-`make check` runs Ruff lint and format checks, pytest and the strict simulation. Set `LATTICE_TEST_DATABASE_URL` and `LATTICE_TEST_REDIS_URL` **only to disposable test services** to include the integration tests. They create tables and write test data. Without those URLs, the integration tests skip. [CI](.github/workflows/checks.yml) runs both Python 3.11 and 3.13 with PostgreSQL 17 and Redis 7, then tests the installed wheel and minimal distribution outside the checkout's import path.
+`make check` runs import and docstring checks, Ruff lint and format checks, pytest and the strict simulation. Set `LATTICE_TEST_DATABASE_URL` and `LATTICE_TEST_REDIS_URL` **only to disposable test services** to include the integration tests. They create tables and write test data. Without those URLs, the integration tests skip. [CI](.github/workflows/checks.yml) runs both Python 3.11 and 3.13 with PostgreSQL 17 and Redis 7, then tests the installed wheel and minimal distribution outside the checkout's import path.
+
+## Simulation and adversarial testing
+
+### Simulation engine
+
+Run `make simulate` to exercise the upload API without starting a server.
+The [simulation runner](scripts/simulation/runner.py) uses temporary storage and
+test signing keys. Its [journeys](scripts/simulation/journeys/) check that an
+unauthenticated upload is rejected, an authorized upload saves metadata, and a
+duplicate is refused. Strict mode fails on a failed case, an empty suite or an
+uncovered operation. A clean run reports `3 passed, 0 failed, 0 uncovered operations`.
+
+### Adversarial testing engine
+
+Run `make adversarial` for import checks, the pytest suite, strict simulation and
+[100 seeded upload retry cases](tests/adversarial_uploads.py). Each seed creates
+a document in a temporary directory and shuffles six follow-up requests.
+
+| Follow-up request | Required result |
+| --- | --- |
+| Same payload and key, including the quoted form of the key | HTTP 201, the original response data, a fresh transaction URN and `Idempotency-Replayed: true` |
+| Changed content, filename, tenant or key for the same document | HTTP 409 without a replay header |
+
+Each case also checks that only one file and one metadata record remain and that the
+stored bytes are unchanged. The full suite needs disposable PostgreSQL and Redis
+services for integration coverage. See [Verify changes](#verify-changes) for the
+environment variables and check the pytest summary for skips.
+
+Pytest reports the seed in brackets. To reproduce a failure for seed 42, run the
+individual case from the repository root.
+
+```sh
+.venv/bin/python -m pytest -q 'tests/adversarial_uploads.py::test_retry_journey[42]'
+```
 
 ## Deploy
 
@@ -210,12 +244,8 @@ document under a separate lock before writing. Local development without
 Redis uses one guard per application. Redis coordination errors return 503.
 A committed upload remains replayable after a worker restart.
 
-Run `make adversarial` to execute the test suite, strict simulation and
-100 seeded upload retry journeys. Each seed uses temporary file storage.
-Set `LATTICE_TEST_DATABASE_URL` and `LATTICE_TEST_REDIS_URL` only to disposable
-test services to include integration tests. Pytest reports skipped cases when
-these are missing. To replay seed 42 run
-`.venv/bin/python -m pytest -q 'tests/adversarial_uploads.py::test_retry_journey[42]'`.
+See [simulation and adversarial testing](#simulation-and-adversarial-testing) for the
+upload retry checks and instructions for replaying a failure.
 
 Log correlation fields use keyed digests. The bundled pruning timer retains
 90 days of database transaction summaries. Staff audit retention is managed

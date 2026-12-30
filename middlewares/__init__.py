@@ -1,3 +1,18 @@
+"""Expose the public interface of middlewares.
+
+Import shared names from middlewares and use the modules below for their implementations.
+
+File:
+    __init__.py: Expose the package interface.
+    abstraction.py: Define the common interface for middlewares.
+    exception.py: Apply exception policy to the request lifecycle.
+
+Example:
+    >>> from middlewares import AgentAccessMiddleware
+    >>> AgentAccessMiddleware is not None
+    True
+"""
+
 from middlewares.abstraction import IMiddleware
 from middlewares.access import (
     AgentAccessMiddleware,

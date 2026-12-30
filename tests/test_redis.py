@@ -1,3 +1,25 @@
+"""Test redis behavior.
+
+Run these cases with python -m pytest tests/test_redis.py.
+
+Class:
+    None.
+
+Method:
+    test_empty_url_explicitly_disables_configured_redis(monkeypatch) (None): Verify that empty url explicitly disables configured redis.
+    test_fallback_increment_preserves_the_original_deadline(monkeypatch, outage) (None): Verify that fallback increment preserves the original deadline.
+    test_immediate_expiry_does_not_create_a_permanent_entry(monkeypatch) (None): Verify that immediate expiry does not create a permanent entry.
+    test_redis_recovery_invalidates_fallback_values(operation) (None): Verify that redis recovery invalidates fallback values.
+    test_shared_coordination_does_not_fall_back_on_outage() (None): Verify that shared coordination does not fall back on outage.
+    test_shutdown_preserves_cancellation(monkeypatch) (None): Verify that shutdown preserves cancellation.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import pytest
 from unittest.mock import AsyncMock
 
@@ -7,6 +29,17 @@ from utilities.cache.redis import RedisUtility
 
 
 def test_empty_url_explicitly_disables_configured_redis(monkeypatch):
+    """Verify that empty url explicitly disables configured redis.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.setenv("REDIS_URL", "redis://unused")
     assert RedisUtility(url="").client is None
 
@@ -14,6 +47,18 @@ def test_empty_url_explicitly_disables_configured_redis(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("outage", [False, True])
 async def test_fallback_increment_preserves_the_original_deadline(monkeypatch, outage):
+    """Verify that fallback increment preserves the original deadline.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        outage (Any): Test fixture for outage.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.delenv("REDIS_URL", raising=False)
     now = 100
     monkeypatch.setattr("utilities.cache.redis.monotonic", lambda: now)
@@ -37,6 +82,17 @@ async def test_fallback_increment_preserves_the_original_deadline(monkeypatch, o
 
 @pytest.mark.asyncio
 async def test_immediate_expiry_does_not_create_a_permanent_entry(monkeypatch):
+    """Verify that immediate expiry does not create a permanent entry.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.delenv("REDIS_URL", raising=False)
     cache = RedisUtility()
     await cache.increment("counter")
@@ -49,6 +105,17 @@ async def test_immediate_expiry_does_not_create_a_permanent_entry(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("operation", ["get", "set", "increment", "expire", "getdel"])
 async def test_redis_recovery_invalidates_fallback_values(operation):
+    """Verify that redis recovery invalidates fallback values.
+
+    Args:
+        operation (Any): Test fixture for operation.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     client = AsyncMock()
     client.set.side_effect = [RedisError("offline"), True]
     client.get.side_effect = ['"new"', RedisError("offline")]
@@ -70,6 +137,17 @@ async def test_redis_recovery_invalidates_fallback_values(operation):
 
 @pytest.mark.asyncio
 async def test_shared_coordination_does_not_fall_back_on_outage():
+    """Verify that shared coordination does not fall back on outage.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     client = AsyncMock()
     client.set.side_effect = client.getdel.side_effect = RedisError("offline")
     cache = RedisUtility(client=client)
@@ -87,6 +165,17 @@ async def test_shared_coordination_does_not_fall_back_on_outage():
 
 @pytest.mark.asyncio
 async def test_shutdown_preserves_cancellation(monkeypatch):
+    """Verify that shutdown preserves cancellation.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     from asyncio import CancelledError
 
     client = AsyncMock()

@@ -1,3 +1,34 @@
+"""Test upload behavior.
+
+Run these cases with python -m pytest tests/test_upload.py.
+
+Class:
+    Storage: Provide a storage fixture for upload tests.
+
+Method:
+    client(tmp_path) (Iterator): Return client.
+    test_contract(client) (None): Verify that contract.
+    test_upload_and_duplicate(client, tmp_path) (None): Verify that upload and duplicate.
+    test_identity(client, role, expected) (None): Verify that identity.
+    test_wrong_token_type(client) (None): Verify that wrong token type.
+    test_invalid_uploads(client, files, status) (None): Verify that invalid uploads.
+    test_file_size(client, extra, expected) (None): Verify that file size.
+    test_error_envelope(client) (None): Verify that error envelope.
+    test_production_requires_settings() (None): Verify that production requires settings.
+    test_missing_journeys(monkeypatch) (None): Verify that missing journeys.
+    test_no_live_configuration(monkeypatch) (None): Verify that no live configuration.
+    test_keyed_retry_survives_restart(client, tmp_path) (None): Verify that keyed retry survives restart.
+    test_keyed_upload_busy_and_failure(client, tmp_path, monkeypatch) (None): Verify that keyed upload busy and failure.
+    test_tenant_and_expiry_isolation(client, tmp_path) (None): Verify that tenant and expiry isolation.
+    test_overlapping_requests_only_scan_once(client) (None): Verify that overlapping requests only scan once.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import pytest
 from uuid import uuid4
 
@@ -13,27 +44,110 @@ from utilities.hmac import DeviceHMAC
 
 
 class Storage:
+    """Provide a storage fixture for upload tests.
+
+    Attributes:
+        objects (dict): Objects.
+        writes (int): Writes.
+
+    Methods:
+        ready() (bool): Return ready for Storage.
+        upload_bytes(key, data, content_type) (None): Upload bytes.
+        delete_object(key) (None): Delete object.
+
+    Example:
+        None.
+    """
+
     def __init__(self):
+        """Initialize Storage.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.objects = {}
         self.writes = 0
 
     async def ready(self):
+        """Return ready for Storage.
+
+        Args:
+            None.
+
+        Returns:
+            bool: Whether the ready check succeeds.
+
+        Raises:
+            None.
+        """
         return True
 
     async def upload_bytes(self, key, data, content_type):
+        """Upload bytes.
+
+        Args:
+            key (Any): Lookup key for the requested entry.
+            data (Any): Input data for this operation.
+            content_type (str): Media type of the payload.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.writes += 1
         self.objects[key] = (data, content_type)
 
     async def delete_object(self, key):
+        """Delete object.
+
+        Args:
+            key (Any): Lookup key for the requested entry.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         del self.objects[key]
 
 
 def _url():
+    """Return url.
+
+    Args:
+        None.
+
+    Returns:
+        Any: Url result.
+
+    Raises:
+        None.
+    """
     return APIDefinition.DOCUMENT_UPLOAD.url.format(urn=uuid4())
 
 
 @pytest.fixture
 def client(tmp_path):
+    """Return client.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        Iterator: Values yielded during client.
+
+    Raises:
+        None.
+    """
     app = Application(Settings(local_directory=tmp_path), storage=Storage())
     with TestClient(
         app, headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"}
@@ -44,6 +158,17 @@ def client(tmp_path):
 
 
 def test_contract(client):
+    """Verify that contract.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     schema = client.get("/openapi.json").json()
     operations = [op["operationId"] for path in schema["paths"].values() for op in path.values()]
     for api in APIS:
@@ -57,6 +182,18 @@ def test_contract(client):
 
 
 def test_upload_and_duplicate(client, tmp_path):
+    """Verify that upload and duplicate.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     url = _url()
     files = {"file": ("subdir/abc.txt", b"hello", "application/octet-stream")}
     r = client.post(url, files=files, headers={"x-reference-id": "sample-id"})
@@ -74,6 +211,19 @@ def test_upload_and_duplicate(client, tmp_path):
 
 @pytest.mark.parametrize(("role", "expected"), [(None, 401), ("USER", 403), ("", 403)])
 def test_identity(client, role, expected):
+    """Verify that identity.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+        role (str): Access level assigned to the principal.
+        expected (Any): Test fixture for expected.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     client.headers.pop("authorization")
     if role is not None:
         token = client.app.state.jwt.create_access_token("user", user_type_code=role)
@@ -86,6 +236,17 @@ def test_identity(client, role, expected):
 
 
 def test_wrong_token_type(client):
+    """Verify that wrong token type.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     token = client.app.state.jwt.create_refresh_token("admin", user_type_code="ADMIN")
     r = client.post(_url(), headers={"authorization": f"Bearer {token}"})
     assert r.status_code == 401
@@ -104,6 +265,19 @@ def test_wrong_token_type(client):
     ],
 )
 def test_invalid_uploads(client, files, status):
+    """Verify that invalid uploads.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+        files (Any): Test fixture for files.
+        status (Any): Outcome or current state of the operation.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     r = client.post(_url(), files=files)
     assert r.status_code == status, r.text
     assert Envelope[dict].model_validate(r.json()).status == "FAILED"
@@ -112,6 +286,19 @@ def test_invalid_uploads(client, files, status):
 
 @pytest.mark.parametrize(("extra", "expected"), [(0, 201), (1, 413)])
 def test_file_size(client, extra, expected):
+    """Verify that file size.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+        extra (Any): Test fixture for extra.
+        expected (Any): Test fixture for expected.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     data = b"a" * (DOCUMENT_MAX_BYTES + extra)
     r = client.post(_url(), files={"file": ("large.txt", data)})
     assert r.status_code == expected, r.text
@@ -119,6 +306,17 @@ def test_file_size(client, extra, expected):
 
 
 def test_error_envelope(client):
+    """Verify that error envelope.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     url = APIDefinition.DOCUMENT_UPLOAD.url.format(urn="invalid")
     for r, status in [
         (client.post(url, files={"file": ("a.txt", b"abc")}), 422),
@@ -136,6 +334,17 @@ def test_error_envelope(client):
 
 
 def test_production_requires_settings():
+    """Verify that production requires settings.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     with pytest.raises(ValueError, match="DATABASE_URL"):
         Settings(environment="production")
     with pytest.raises(ValueError, match="JWT_SECRET"):
@@ -151,17 +360,51 @@ def test_production_requires_settings():
 
 
 def test_missing_journeys(monkeypatch):
+    """Verify that missing journeys.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.setattr(simulation, "JOURNEYS", ())
     assert simulation.Simulation().run(strict=True) == 1
 
 
 def test_no_live_configuration(monkeypatch):
+    """Verify that no live configuration.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     for key in ("MONGO_URL", "DATABASE_URL", "STORAGE_BUCKET", "REDIS_URL", "RATE_LIMIT_REDIS_URL"):
         monkeypatch.setenv(key, "invalid")
     assert simulation.Simulation().run(strict=True) == 0
 
 
 def test_keyed_retry_survives_restart(client, tmp_path):
+    """Verify that keyed retry survives restart.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     url = _url()
     files = {"file": ("abc.txt", b"hello")}
     headers = {"Idempotency-Key": "once"}
@@ -195,6 +438,19 @@ def test_keyed_retry_survives_restart(client, tmp_path):
 
 
 def test_keyed_upload_busy_and_failure(client, tmp_path, monkeypatch):
+    """Verify that keyed upload busy and failure.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
@@ -204,9 +460,31 @@ def test_keyed_upload_busy_and_failure(client, tmp_path, monkeypatch):
     started, resume = Event(), Event()
 
     async def fail(**kwargs):
+        """Process fail.
+
+        Args:
+            kwargs (dict): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            OSError: The operation reports OS error.
+        """
         raise OSError
 
     async def pause(**kwargs):
+        """Process pause.
+
+        Args:
+            kwargs (dict): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         import asyncio
 
         started.set()
@@ -214,6 +492,17 @@ def test_keyed_upload_busy_and_failure(client, tmp_path, monkeypatch):
         await upload(**kwargs)
 
     def send():
+        """Send test upload.
+
+        Args:
+            None.
+
+        Returns:
+            Any: Send result.
+
+        Raises:
+            None.
+        """
         return client.post(url, files={"file": ("abc.txt", b"hello")}, headers={"Idempotency-Key": "once"})
 
     monkeypatch.setattr(storage, "upload_bytes", fail)
@@ -232,12 +521,35 @@ def test_keyed_upload_busy_and_failure(client, tmp_path, monkeypatch):
 
 
 def test_tenant_and_expiry_isolation(client, tmp_path):
+    """Verify that tenant and expiry isolation.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     import json
     from datetime import UTC, datetime, timedelta
 
     url = _url()
 
     def send(tenant):
+        """Send test upload.
+
+        Args:
+            tenant (Any): Tenant.
+
+        Returns:
+            Any: Send result.
+
+        Raises:
+            None.
+        """
         token = client.app.state.jwt.create_access_token("admin", user_type_code="ADMIN", tenant_urn=tenant)
         return client.post(
             url,
@@ -261,6 +573,17 @@ def test_tenant_and_expiry_isolation(client, tmp_path):
 
 
 def test_overlapping_requests_only_scan_once(client):
+    """Verify that overlapping requests only scan once.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     import asyncio
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
@@ -270,6 +593,17 @@ def test_overlapping_requests_only_scan_once(client):
     url = _url()
 
     async def slow_scan(data):
+        """Process slow scan.
+
+        Args:
+            data (Any): Input data for this operation.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         started.set()
         assert await asyncio.to_thread(release.wait, 10)
 
@@ -278,6 +612,17 @@ def test_overlapping_requests_only_scan_once(client):
     client.app.state.scanner = scanner
 
     def send():
+        """Send test upload.
+
+        Args:
+            None.
+
+        Returns:
+            Any: Send result.
+
+        Raises:
+            None.
+        """
         return client.post(url, files={"file": ("a.txt", b"hello")}, headers={"Idempotency-Key": "same"})
 
     with ThreadPoolExecutor(1) as pool:

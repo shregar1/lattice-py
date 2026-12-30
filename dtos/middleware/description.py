@@ -1,3 +1,23 @@
+"""Represent API description data exchanged between layers.
+
+Import APIDescriptionDTO, Text from dtos.middleware.description.
+
+Class:
+    APIDescriptionDTO: Represent API description data exchanged between layers.
+
+Method:
+    None.
+
+Var:
+    Text (Any): Text.
+
+Example:
+    >>> from dtos.middleware.description import APIDescriptionDTO
+    >>> from inspect import signature
+    >>> 'user_types' in signature(APIDescriptionDTO.text).parameters
+    True
+"""
+
 from collections.abc import Sequence
 from typing import Annotated
 
@@ -10,6 +30,28 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=20, ma
 
 
 class APIDescriptionDTO(IMiddlewareDTO):
+    """Represent API description data exchanged between layers.
+
+    Attributes:
+        model_config (ConfigDict): Pydantic settings applied when validating and serializing this model.
+        does (Text): What the API does.
+        use_when (Text): When to use it.
+        avoid_when (Text): When not to use it, and which API to use instead, if there is one.
+        result (Text): What comes back.
+        before (Text | None): What the caller needs first, such as where a URN comes from.
+        effects (Text | None): What changes, who is notified and whether it can be undone. Null: nothing changes.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        text(user_types) (str): Return text for APIDescriptionDTO.
+
+    Example:
+        >>> from dtos.middleware.description import APIDescriptionDTO
+        >>> from inspect import signature
+        >>> 'user_types' in signature(APIDescriptionDTO.text).parameters
+        True
+    """
+
     model_config = ConfigDict(
         extra="forbid",
         frozen=True,
@@ -31,6 +73,17 @@ class APIDescriptionDTO(IMiddlewareDTO):
     )
 
     def text(self, user_types: Sequence[str]) -> str:
+        """Return text for APIDescriptionDTO.
+
+        Args:
+            user_types (Sequence[str]): User types.
+
+        Returns:
+            str: Text result for APIDescriptionDTO.
+
+        Raises:
+            None.
+        """
         users = ", ".join(name.replace("_", " ").lower() for name in user_types)
         blocks = (
             (None, self.does),
@@ -45,4 +98,15 @@ class APIDescriptionDTO(IMiddlewareDTO):
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return "APIDescriptionDTO"

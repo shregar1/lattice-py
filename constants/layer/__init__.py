@@ -1,3 +1,26 @@
+"""Expose the public interface of constants.layer.
+
+Import shared names from constants.layer and use the modules below for their implementations.
+
+File:
+    __init__.py: Expose the package interface.
+    abstraction.py: Define the common interface for constants.layer.
+    agent.py: Define the supported values for agent.
+    configuration.py: Define the supported values for configuration.
+    exception.py: Report a HTTP failure.
+    middleware.py: Define the supported values for middleware.
+    model.py: Define the supported values for model.
+    orchestrator.py: Define the supported values for orchestrator.
+    repository.py: Define the supported values for repository.
+    service.py: Define the supported values for service.
+    utility.py: Define the supported values for utility.
+
+Example:
+    >>> from constants.layer import Agent
+    >>> Agent is not None
+    True
+"""
+
 from constants.layer.abstraction import ILayerConstant
 from constants.layer.agent import Agent
 from constants.layer.configuration import Configuration

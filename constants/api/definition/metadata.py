@@ -1,6 +1,20 @@
-"""Optional read contract shared by the API and MCP server."""
+"""Optional read contract shared by the API and MCP server.
 
-from uuid import UUID
+Import DOCUMENT_READ_ENV, DOCUMENT_METADATA from constants.api.definition.metadata.
+
+Class:
+    None.
+
+Method:
+    None.
+
+Var:
+    DOCUMENT_READ_ENV (str): Named value for document read env.
+    DOCUMENT_METADATA (Any): Named value for document metadata.
+
+Example:
+    >>> from constants.api.definition.metadata import DOCUMENT_READ_ENV
+"""
 
 from fastapi.responses import JSONResponse
 
@@ -15,27 +29,20 @@ from constants.api.user import APIUser
 from constants.api.version import APIVersion
 from constants.http import HTTPMethod, HTTPStatus
 from constants.lookup.user_type import UserType
+from dependencies.dto import dto_type
 from dtos.middleware.api import APIDTO
 from dtos.middleware.description import APIDescriptionDTO
 from dtos.middleware.path import APIPathDTO
-from dtos.request.abstraction import IRequestDTO
+from dtos.request.document.metadata import MetadataRequestDTO
 from dtos.response.document.upload import UploadDocumentResponseDTO
 from dtos.response.envelope import Envelope
 
 DOCUMENT_READ_ENV = "LATTICE_DOCUMENT_READ"
 
 
-class MetadataRequestDTO(IRequestDTO):
-    urn: UUID
-
-    @property
-    def entity(self) -> str:
-        return "MetadataRequestDTO"
-
-
-DOCUMENT_METADATA = APIDTO(
+DOCUMENT_METADATA = dto_type(APIDTO)(
     method=HTTPMethod.GET,
-    path=APIPathDTO(
+    path=dto_type(APIPathDTO)(
         base_url=APIBaseURL.API,
         version=APIVersion.V1,
         user=APIUser.ADMIN,
@@ -43,15 +50,15 @@ DOCUMENT_METADATA = APIDTO(
         parts=("{urn}",),
     ),
     summary=APISummary.DOCUMENT_METADATA,
-    description=APIDescriptionDTO(
+    description=dto_type(APIDescriptionDTO)(
         does="Reads metadata for a document owned by the signed-in administrator.",
         use_when="The user supplies an existing document UUID and wants its details.",
         avoid_when="The user needs the file contents or wants to upload a new document.",
         result="The document UUID, filename, media type, size in bytes and upload time.",
     ),
     tags=[APITag.DOCUMENT],
-    request_model=MetadataRequestDTO,
-    response_model=Envelope[UploadDocumentResponseDTO],
+    request_model=dto_type(MetadataRequestDTO),
+    response_model=dto_type(Envelope)[dto_type(UploadDocumentResponseDTO)],
     status_code=HTTPStatus.OK,
     deprecated=False,
     responses={

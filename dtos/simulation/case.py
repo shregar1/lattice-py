@@ -1,3 +1,23 @@
+"""Define case simulation dtos types.
+
+Import CaseDTO, CaseResultDTO from dtos.simulation.case.
+
+Class:
+    CaseDTO: Represent case data exchanged between layers.
+    CaseResultDTO: Represent case result data exchanged between layers.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from dtos.simulation.case import CaseDTO
+    >>> 'name' in CaseDTO.model_fields
+    True
+"""
+
 from typing import Any
 
 from pydantic import Field
@@ -8,6 +28,30 @@ from dtos.simulation.abstraction import ISimulationDTO
 
 # One API call and what it should answer. "{name}" in any text is a value an earlier case saved.
 class CaseDTO(ISimulationDTO):
+    """Represent case data exchanged between layers.
+
+    Attributes:
+        name (str): Name that identifies the requested item.
+        api (APIDTO): Api.
+        path_params (dict[str, Any]): Path params.
+        query (dict[str, Any]): Query.
+        headers (dict[str, str]): Header values for the exchange.
+        body (Any): Payload supplied by the caller.
+        files (dict[str, tuple[str, bytes, str]]): Files.
+        status (int | None): Outcome or current state of the operation.
+        expect (dict[str, Any]): Expect.
+        save (dict[str, str]): Save.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from dtos.simulation.case import CaseDTO
+        >>> 'name' in CaseDTO.model_fields
+        True
+    """
+
     name: str
     api: APIDTO
     path_params: dict[str, Any] = Field(default_factory=dict)
@@ -24,10 +68,39 @@ class CaseDTO(ISimulationDTO):
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return "CaseDTO"
 
 
 class CaseResultDTO(ISimulationDTO):
+    """Represent case result data exchanged between layers.
+
+    Attributes:
+        journey (str): Journey.
+        case (str): Case.
+        status (int | None): Outcome or current state of the operation.
+        problems (list[str]): Problems.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from dtos.simulation.case import CaseResultDTO
+        >>> 'journey' in CaseResultDTO.model_fields
+        True
+    """
+
     journey: str
     case: str
     # None when the call itself failed.
@@ -36,4 +109,15 @@ class CaseResultDTO(ISimulationDTO):
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return "CaseResultDTO"

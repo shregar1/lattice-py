@@ -1,3 +1,23 @@
+"""One process per scrape target. No URL, identity or user-provided labels.
+
+Import MonitoringMiddleware from controllers.health.metrics. Register the controller with the API router during application setup.
+
+Class:
+    MonitoringMiddleware: One process per scrape target. No URL, identity or user-provided labels.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from controllers.health.metrics import MonitoringMiddleware
+    >>> from inspect import signature
+    >>> 'app' in signature(MonitoringMiddleware).parameters
+    True
+"""
+
 import secrets
 import time
 
@@ -11,13 +31,52 @@ from utilities.request.client import route_path
 
 
 class MonitoringMiddleware(IMiddleware):
-    """One process per scrape target. No URL, identity or user-provided labels."""
+    """One process per scrape target. No URL, identity or user-provided labels.
+
+    Attributes:
+        app (ASGIApp): Application that owns the request lifecycle.
+        authorization (Any): Authorization.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from controllers.health.metrics import MonitoringMiddleware
+        >>> from inspect import signature
+        >>> 'app' in signature(MonitoringMiddleware).parameters
+        True
+    """
 
     def __init__(self, app: ASGIApp, token: str):
+        """Initialize MonitoringMiddleware with app, token.
+
+        Args:
+            app (ASGIApp): Application that owns the request lifecycle.
+            token (str): Token associated with the operation.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.app = app
         self.authorization = f"Bearer {token}".encode() if token else None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Apply monitoring to the ASGI exchange.
+
+        Args:
+            scope (Scope): Context shared for this operation.
+            receive (Receive): Callback that reads the next ASGI event.
+            send (Send): Callback that forwards an outgoing ASGI event.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -39,6 +98,17 @@ class MonitoringMiddleware(IMiddleware):
         status = 500
 
         async def record(message: Message) -> None:
+            """Record metrics.
+
+            Args:
+                message (Message): Message associated with the operation.
+
+            Returns:
+                None.
+
+            Raises:
+                None.
+            """
             nonlocal status
             if message["type"] == "http.response.start":
                 status = message["status"]

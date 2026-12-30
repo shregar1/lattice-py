@@ -1,3 +1,22 @@
+"""Define the supported values for API responses.
+
+Import APIResponses, UPLOAD_KEY from constants.api.definition.responses.
+
+Class:
+    APIResponses: Define the supported values for API responses.
+
+Method:
+    None.
+
+Var:
+    UPLOAD_KEY (str): Named value for upload key.
+
+Example:
+    >>> from constants.api.definition.responses import APIResponses
+    >>> hasattr(APIResponses, "ERRORS")
+    True
+"""
+
 from typing import Any, Final
 
 from constants.api.definition.abstraction import IDefinitionAPIConstant
@@ -9,6 +28,19 @@ UPLOAD_KEY = "DOCUMENT_UPLOAD_SUCCESS"
 
 
 def _response(key: str, message: str, data: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Return response.
+
+    Args:
+        key (str): Lookup key for the requested entry.
+        message (str): Message associated with the operation.
+        data (dict[str, Any] | None): Input data for this operation.
+
+    Returns:
+        dict[str, Any]: Response returned to the caller.
+
+    Raises:
+        None.
+    """
     example = {
         "transactionUrn": "017266f1-0230-4827-b931-13f1e229dbcf",
         "referenceUrn": "example-request",
@@ -29,6 +61,22 @@ def _response(key: str, message: str, data: dict[str, Any] | None = None) -> dic
 
 
 class APIResponses(IDefinitionAPIConstant):
+    """Define the supported values for API responses.
+
+    Attributes:
+        ERRORS (Final[dict[int, dict[str, Any]]]): Named value for errors.
+        DOCUMENT_UPLOAD (Final[dict[int, dict[str, Any]]]): Named value for document upload.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from constants.api.definition.responses import APIResponses
+        >>> hasattr(APIResponses, "ERRORS")
+        True
+    """
+
     ERRORS: Final[dict[int, dict[str, Any]]] = {
         status: _response(key, getattr(ExceptionMessage, key))
         for status, key in (
@@ -61,4 +109,15 @@ class APIResponses(IDefinitionAPIConstant):
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return "APIResponses"

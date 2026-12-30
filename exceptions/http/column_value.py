@@ -1,3 +1,22 @@
+"""Report a column value failure.
+
+Import ColumnValueException from exceptions.http.column_value.
+
+Class:
+    ColumnValueException: Report a column value failure.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from exceptions.http.column_value import ColumnValueException
+    >>> hasattr(ColumnValueException, "REASONS")
+    True
+"""
+
 from typing import ClassVar, Self
 
 from sqlalchemy.exc import DBAPIError, DontWrapMixin
@@ -9,6 +28,22 @@ from exceptions.http.errors import BadInputException
 # mixin.
 class ColumnValueException(BadInputException, DontWrapMixin):
     # The codes PostgreSQL gives when it refuses a value. Any other error of it is ours.
+    """Report a column value failure.
+
+    Attributes:
+        REASONS (ClassVar[dict[str, str]]): Named value for reasons.
+        LIMITS (ClassVar[dict[str, str]]): Named value for limits.
+        field (str | None): Field.
+
+    Methods:
+        of_database(error) (Self | None): Translate a recognized database value error into a field-specific exception.
+
+    Example:
+        >>> from exceptions.http.column_value import ColumnValueException
+        >>> hasattr(ColumnValueException, "REASONS")
+        True
+    """
+
     REASONS: ClassVar[dict[str, str]] = {
         # asyncpg gives this one itself, before it sends the value.
         "22000": "Value does not fit its type",
@@ -28,12 +63,35 @@ class ColumnValueException(BadInputException, DontWrapMixin):
     }
 
     def __init__(self, field: str | None, reason: str) -> None:
+        """Initialize ColumnValueException with field, reason.
+
+        Args:
+            field (str | None): Field.
+            reason (str): Reason.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         super().__init__(f"{field}: {reason}" if field else reason)
         self.field = field
 
     # SQL written by hand has no types that check, so the database is the first to refuse.
     @classmethod
     def of_database(cls, error: DBAPIError) -> Self | None:
+        """Translate a recognized database value error into a field-specific exception.
+
+        Args:
+            error (DBAPIError): Failure to report or translate.
+
+        Returns:
+            Self | None: Of database result for ColumnValueException.
+
+        Raises:
+            None.
+        """
         reason = cls.REASONS.get(getattr(error.orig, "sqlstate", None) or "")
         if reason is None:
             return None

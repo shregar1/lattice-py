@@ -1,4 +1,24 @@
-"""Only runs against a disposable instance supplied via LATTICE_TEST_REDIS_URL."""
+"""Only runs against a disposable instance supplied via LATTICE_TEST_REDIS_URL.
+
+Run these cases with python -m pytest tests/test_redis_integration.py.
+
+Class:
+    None.
+
+Method:
+    redis_clients() (Iterator): Return redis clients.
+    test_rate_budget_is_shared_across_concurrent_workers(redis_clients) (None): Verify that rate budget is shared across concurrent workers.
+    test_rejected_requests_do_not_charge_other_buckets(redis_clients) (None): Verify that rejected requests do not charge other buckets.
+    test_mcp_workers_can_redeem_a_shared_code_exactly_once(redis_clients) (None): Verify that mcp workers can redeem a shared code exactly once.
+    test_upload_claim_is_shared_across_workers_and_recovers(redis_clients) (None): Verify that upload claim is shared across workers and recovers.
+
+Var:
+    URL (Any): Named value for url.
+    pytestmark (list): Pytestmark.
+
+Example:
+    None.
+"""
 
 import asyncio
 import httpx
@@ -12,7 +32,9 @@ from uuid import uuid4
 from redis.asyncio import Redis
 from starlette.responses import Response
 
+from constants.layer.utility import Utility
 from constants.middleware import MiddlewareHeader
+from dependencies.utility import UtilityDependency
 from dtos.middleware.rate_limit import RateLimitDTO
 from middlewares.access.rate_limit import RateLimitMiddleware
 from tests.test_rate_limit import verify_atomic_limits
@@ -23,6 +45,17 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.skipif(not URL, reason="No dispos
 
 @pytest_asyncio.fixture
 async def redis_clients():
+    """Return redis clients.
+
+    Args:
+        None.
+
+    Returns:
+        Iterator: Values yielded during redis clients.
+
+    Raises:
+        None.
+    """
     assert URL
     async with Redis.from_url(URL) as first, Redis.from_url(URL) as second:
         assert await first.ping()
@@ -32,10 +65,32 @@ async def redis_clients():
 
 async def test_rate_budget_is_shared_across_concurrent_workers(redis_clients):
     # A unique client address gives this test a private key. The middleware expires it.
+    """Verify that rate budget is shared across concurrent workers.
+
+    Args:
+        redis_clients (Any): Test fixture for redis clients.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     peer = (str(IPv6Address(uuid4().int)), 4321)
     limit = RateLimitDTO(requests=2, window_seconds=10.0)
 
     def worker(redis):
+        """Return worker.
+
+        Args:
+            redis (Any): Redis.
+
+        Returns:
+            AsyncClient: Worker result.
+
+        Raises:
+            None.
+        """
         app = RateLimitMiddleware(Response("ok"), limit=limit, rules=[], client=redis, use_environment=False)
         transport = httpx.ASGITransport(app=app, client=peer)
         return httpx.AsyncClient(transport=transport, base_url="http://test")
@@ -52,10 +107,32 @@ async def test_rate_budget_is_shared_across_concurrent_workers(redis_clients):
 
 
 async def test_rejected_requests_do_not_charge_other_buckets(redis_clients):
+    """Verify that rejected requests do not charge other buckets.
+
+    Args:
+        redis_clients (Any): Test fixture for redis clients.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     await verify_atomic_limits(redis_clients[0])
 
 
 async def test_mcp_workers_can_redeem_a_shared_code_exactly_once(redis_clients):
+    """Verify that mcp workers can redeem a shared code exactly once.
+
+    Args:
+        redis_clients (Any): Test fixture for redis clients.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     pytest.importorskip("mcp")
     from mcp.server.auth.provider import AuthorizationParams, TokenError
     from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
@@ -63,12 +140,11 @@ async def test_mcp_workers_can_redeem_a_shared_code_exactly_once(redis_clients):
     from constants.mcp import MCP
     from dtos.mcp import MCPGrantDTO, MCPSettingDTO
     from mcp_server.auth import SignInProvider
-    from utilities.security.key import KeyUtility
 
     settings = MCPSettingDTO.model_construct(
         agent="TEST",
-        agent_key=KeyUtility().generate(),
-        mcp_key=KeyUtility().generate(),
+        agent_key=UtilityDependency(Utility.KEY).resolve().generate(),
+        mcp_key=UtilityDependency(Utility.KEY).resolve().generate(),
         public_url="http://localhost:8100",
         backend_url="http://localhost:8000",
     )
@@ -107,7 +183,18 @@ async def test_mcp_workers_can_redeem_a_shared_code_exactly_once(redis_clients):
 
 
 async def test_upload_claim_is_shared_across_workers_and_recovers(redis_clients):
-    from exceptions.http import ConflictException
+    """Verify that upload claim is shared across workers and recovers.
+
+    Args:
+        redis_clients (Any): Test fixture for redis clients.
+
+    Returns:
+        None.
+
+    Raises:
+        asyncio.CancelledError: The operation reports cancelled error.
+    """
+    from exceptions.app import ConflictException
     from utilities.document.claims import UploadClaims
 
     left, right = (UploadClaims(client) for client in redis_clients)

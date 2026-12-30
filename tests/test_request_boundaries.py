@@ -1,3 +1,20 @@
+"""Test request boundaries behavior.
+
+Run these cases with python -m pytest tests/test_request_boundaries.py.
+
+Class:
+    RequestBoundaryTests: Exercise request boundary behavior.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import ast
 from pathlib import Path
 from unittest import IsolatedAsyncioTestCase
@@ -13,7 +30,34 @@ from tests.abstraction import ITest
 
 
 class RequestBoundaryTests(ITest, IsolatedAsyncioTestCase):
+    """Exercise request boundary behavior.
+
+    Attributes:
+        None.
+
+    Methods:
+        test_registry_rejects_duplicate_operations_and_routes() (None): Verify that registry rejects duplicate operations and routes.
+        test_upload_returns_service_data() (None): Verify that upload returns service data.
+        test_repository_and_response_boundaries() (None): Verify that repository and response boundaries.
+        test_duplicate_decorator_is_rejected() (None): Verify that duplicate decorator is rejected.
+        test_sql_statements_belong_to_repositories() (None): Verify that sql statements belong to repositories.
+
+    Example:
+        None.
+    """
+
     def test_registry_rejects_duplicate_operations_and_routes(self):
+        """Verify that registry rejects duplicate operations and routes.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         api = APIS[0]
         with self.assertRaisesRegex(ValidationError, "operation IDs"):
             APIDefinitionDTO(apis=(api, api))
@@ -21,6 +65,17 @@ class RequestBoundaryTests(ITest, IsolatedAsyncioTestCase):
             APIDefinitionDTO(apis=(api, api.model_copy(update={"operation_id": "OTHER"})))
 
     async def test_upload_returns_service_data(self):
+        """Verify that upload returns service data.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         service = AsyncMock()
         service.run.return_value = sentinel.data
         result = await UploadOrchestrator(service).execute(sentinel.request)
@@ -28,6 +83,17 @@ class RequestBoundaryTests(ITest, IsolatedAsyncioTestCase):
         service.run.assert_awaited_once_with(sentinel.request)
 
     def test_repository_and_response_boundaries(self):
+        """Verify that repository and response boundaries.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         root = Path(__file__).resolve().parents[1]
         for layer in ("controllers", "orchestrator", "middlewares"):
             for path in (root / layer).rglob("*.py"):
@@ -43,14 +109,47 @@ class RequestBoundaryTests(ITest, IsolatedAsyncioTestCase):
                         self.assertNotEqual(node.id, "Envelope", str(path))
 
     def test_duplicate_decorator_is_rejected(self):
+        """Verify that duplicate decorator is rejected.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
+
         @api(APIS[0])
         def handle():
-            pass
+            """Handle test request boundaries.
+
+            Args:
+                None.
+
+            Returns:
+                None.
+
+            Raises:
+                None.
+            """
 
         with self.assertRaisesRegex(ValueError, "Duplicate API"):
             api(APIS[0])(handle)
 
     def test_sql_statements_belong_to_repositories(self):
+        """Verify that sql statements belong to repositories.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         root = Path(__file__).resolve().parents[1]
         for layer in ("controllers", "orchestrator", "middlewares", "services", "utilities", "scripts"):
             for path in (root / layer).rglob("*.py"):

@@ -1,3 +1,23 @@
+"""Apply whitelist policy to the request lifecycle.
+
+Import WhitelistMiddleware from middlewares.access.whitelist. Install the middleware through the application middleware factory.
+
+Class:
+    WhitelistMiddleware: Apply whitelist policy to the request lifecycle.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from middlewares.access.whitelist import WhitelistMiddleware
+    >>> from inspect import signature
+    >>> 'request' in signature(WhitelistMiddleware.dispatch).parameters
+    True
+"""
+
 from collections.abc import Sequence
 from typing import Any
 
@@ -19,6 +39,22 @@ from utilities.websocket import refuse_websocket
 
 # Add it so that it runs after JWTAuthenticationMiddleware, which finds the user and tenant.
 class WhitelistMiddleware(IAccessMiddleware):
+    """Apply whitelist policy to the request lifecycle.
+
+    Attributes:
+        rules (tuple): Rules.
+        apis (tuple): Apis.
+
+    Methods:
+        dispatch(request, call_next) (Any): Dispatch whitelist middleware.
+
+    Example:
+        >>> from middlewares.access.whitelist import WhitelistMiddleware
+        >>> from inspect import signature
+        >>> 'request' in signature(WhitelistMiddleware.dispatch).parameters
+        True
+    """
+
     def __init__(
         self,
         app: Any,
@@ -27,11 +63,39 @@ class WhitelistMiddleware(IAccessMiddleware):
         *args: Any,
         **kwargs: Any,
     ) -> None:
+        """Initialize WhitelistMiddleware.
+
+        Args:
+            app (Any): Application that owns the request lifecycle.
+            rules (Sequence[WhitelistRuleDTO] | None): Rules.
+            apis (Sequence[APIDTO] | None): Apis.
+            args (Any): Additional positional arguments.
+            kwargs (Any): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         super().__init__(app, *args, **kwargs)
         self.rules = tuple(Whitelist.RULES if rules is None else rules)
         self.apis = tuple(Whitelist.APIS if apis is None else apis)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Apply whitelist to the ASGI exchange.
+
+        Args:
+            scope (Scope): Context shared for this operation.
+            receive (Receive): Callback that reads the next ASGI event.
+            send (Send): Callback that forwards an outgoing ASGI event.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         if scope["type"] != "websocket":
             await super().__call__(scope, receive, send)
             return
@@ -42,10 +106,34 @@ class WhitelistMiddleware(IAccessMiddleware):
         await self.app(scope, receive, send)
 
     async def dispatch(self, request: Any, call_next: Any) -> Any:
+        """Dispatch whitelist middleware.
+
+        Args:
+            request (Any): Incoming request and its scoped state.
+            call_next (Any): Next handler in the middleware chain.
+
+        Returns:
+            Any: Dispatch result for WhitelistMiddleware.
+
+        Raises:
+            None.
+        """
         refusal = self._refusal(request, request.method)
         return refusal if refusal is not None else await call_next(request)
 
     def _refusal(self, connection: HTTPConnection, method: str) -> Response | None:
+        """Return refusal for WhitelistMiddleware.
+
+        Args:
+            connection (HTTPConnection): Open database connection for this unit of work.
+            method (str): HTTP verb for the operation.
+
+        Returns:
+            Response | None: Refusal result for WhitelistMiddleware.
+
+        Raises:
+            None.
+        """
         path = route_path(connection.scope)
         rules: list[WhitelistConditionDTO] = [rule for rule in self.rules if rule.matches(method, path)]
         rules += [api.whitelist for api in self.apis if api.whitelist and api.matches(method, path)]
@@ -58,6 +146,17 @@ class WhitelistMiddleware(IAccessMiddleware):
 
     @staticmethod
     def _caller(connection: HTTPConnection) -> dict[str, Any]:
+        """Return caller for WhitelistMiddleware.
+
+        Args:
+            connection (HTTPConnection): Open database connection for this unit of work.
+
+        Returns:
+            dict[str, Any]: Caller result for WhitelistMiddleware.
+
+        Raises:
+            None.
+        """
         state = connection.state
         claims = getattr(state, Context.CLAIMS, None) or {}
         return {

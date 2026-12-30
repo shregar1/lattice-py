@@ -1,3 +1,22 @@
+"""Define MCP server for server.
+
+Import MCPServer from mcp_server.server.
+
+Class:
+    MCPServer: Define MCP server for server.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from mcp_server.server import MCPServer
+    >>> callable(MCPServer.build)
+    True
+"""
+
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -19,20 +38,38 @@ from starlette.routing import Route
 from configurations.auth.agent import AgentConfiguration
 from constants.api.definition.metadata import DOCUMENT_METADATA
 from constants.http import HTTPMethod, HTTPStatus
+from constants.layer.utility import Utility
 from constants.mcp import MCP
 from constants.middleware.agent import AgentAccess
+from dependencies.utility import UtilityDependency
 from dtos.mcp.grant import MCPGrantDTO
 from dtos.mcp.setting import MCPSettingDTO
 from mcp_server.auth import GrantToken, SignInProvider
 from mcp_server.backend import Backend
 from mcp_server.sign_in import SignInPage
 from mcp_server.tools import ToolCatalog
-from utilities.agent_tool import AgentToolUtility
-from utilities.security.key import KeyUtility
 
 
 # Gives one agent's tools to AI apps over MCP. Run one server for each agent.
 class MCPServer:
+    """Define MCP server for server.
+
+    Attributes:
+        setting (MCPSettingDTO): Setting.
+        backend (Backend): Backend.
+        catalog (ToolCatalog): Catalog.
+        provider (SignInProvider): Provider.
+        page (SignInPage): Page.
+
+    Methods:
+        build() (Starlette): Build MCP server.
+
+    Example:
+        >>> from mcp_server.server import MCPServer
+        >>> callable(MCPServer.build)
+        True
+    """
+
     def __init__(
         self,
         setting: MCPSettingDTO,
@@ -42,13 +79,30 @@ class MCPServer:
         code_redis: Redis | None = None,
         document_read: bool = False,
     ) -> None:
+        """Initialize MCPServer.
+
+        Args:
+            setting (MCPSettingDTO): Setting.
+            backend (Backend): Backend.
+            agent_configuration (AgentConfiguration | None): Agent configuration.
+            code_redis (Redis | None): Code redis.
+            document_read (bool): Document read.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.setting = setting
         configuration = agent_configuration or AgentConfiguration.get_instance()
         credential = self._credential(configuration)
         self.backend = backend
         self.catalog = ToolCatalog(
             agent=setting.agent,
-            agent_tool_utility=AgentToolUtility(agent_configuration=configuration),
+            agent_tool_utility=UtilityDependency(Utility.AGENT_TOOL).resolve(
+                agent_configuration=configuration
+            ),
             backend=self.backend,
             apis=(*AgentAccess.APIS, DOCUMENT_METADATA) if document_read else AgentAccess.APIS,
         )
@@ -61,6 +115,17 @@ class MCPServer:
         )
 
     def build(self) -> Starlette:
+        """Build MCP server.
+
+        Args:
+            None.
+
+        Returns:
+            Starlette: App returned to the caller.
+
+        Raises:
+            None.
+        """
         server: Server[Any] = Server(
             MCP.NAME,
             title=MCP.TITLE,
@@ -102,6 +167,17 @@ class MCPServer:
 
     @asynccontextmanager
     async def _lifespan(self, _: Server[Any]) -> AsyncIterator[dict[str, Any]]:
+        """Return lifespan for MCPServer.
+
+        Args:
+            _ (Server[Any]): _.
+
+        Returns:
+            AsyncIterator[dict[str, Any]]: Values yielded during lifespan.
+
+        Raises:
+            None.
+        """
         try:
             yield {}
         finally:
@@ -109,6 +185,18 @@ class MCPServer:
 
     @staticmethod
     async def _code_store_unavailable(_: Request, exc: RedisError) -> JSONResponse:
+        """Return code store unavailable for MCPServer.
+
+        Args:
+            _ (Request): _.
+            exc (RedisError): Exception being handled.
+
+        Returns:
+            JSONResponse: Code store unavailable result for MCPServer.
+
+        Raises:
+            None.
+        """
         return JSONResponse(
             {"error": "temporarily_unavailable"},
             status_code=HTTPStatus.SERVICE_UNAVAILABLE,
@@ -117,9 +205,20 @@ class MCPServer:
 
     def _credential(self, configuration: AgentConfiguration) -> Any:
         # Better to stop here than to have every call refused later.
+        """Return credential for MCPServer.
+
+        Args:
+            configuration (AgentConfiguration): Configuration.
+
+        Returns:
+            Any: Credential returned to the caller.
+
+        Raises:
+            RuntimeError: Self.setting.agent is not in configs/auth/agent/config.json. The key of self.setting.agent does not match its hash. The MCP server's key does not match its hash.
+        """
         config = configuration.config
         credential = config.agents.get(self.setting.agent)
-        key_utility = KeyUtility()
+        key_utility = UtilityDependency(Utility.KEY).resolve()
         if credential is None or config.mcp_key_hash is None:
             raise RuntimeError(f"{self.setting.agent} is not in configs/auth/agent/config.json")
         if not key_utility.matches(key=self.setting.agent_key, key_hash=credential.key_hash):
@@ -129,9 +228,33 @@ class MCPServer:
         return credential
 
     async def _list_tools(self, _: Any, __: PaginatedRequestParams | None) -> ListToolsResult:
+        """List tools.
+
+        Args:
+            _ (Any): _.
+            __ (PaginatedRequestParams | None): __.
+
+        Returns:
+            ListToolsResult: List tools result for MCPServer.
+
+        Raises:
+            None.
+        """
         return ListToolsResult(tools=self.catalog.list(self._grant().user_type))
 
     async def _call_tool(self, _: Any, params: CallToolRequestParams) -> CallToolResult:
+        """Call tool.
+
+        Args:
+            _ (Any): _.
+            params (CallToolRequestParams): Params.
+
+        Returns:
+            CallToolResult: Call tool result for MCPServer.
+
+        Raises:
+            None.
+        """
         return await self.catalog.call(
             grant=self._grant(),
             name=params.name,
@@ -140,6 +263,17 @@ class MCPServer:
 
     @staticmethod
     def _grant() -> MCPGrantDTO:
+        """Return grant for MCPServer.
+
+        Args:
+            None.
+
+        Returns:
+            MCPGrantDTO: Token grant returned to the caller.
+
+        Raises:
+            PermissionError: Nobody is signed in.
+        """
         token = get_access_token()
         if not isinstance(token, GrantToken):
             raise PermissionError("Nobody is signed in")
@@ -147,4 +281,15 @@ class MCPServer:
 
     @staticmethod
     async def _health(_: Request) -> JSONResponse:
+        """Return health for MCPServer.
+
+        Args:
+            _ (Request): _.
+
+        Returns:
+            JSONResponse: Health result for MCPServer.
+
+        Raises:
+            None.
+        """
         return JSONResponse({"status": "ok"})

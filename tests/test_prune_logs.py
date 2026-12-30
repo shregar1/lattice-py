@@ -1,3 +1,21 @@
+"""Test prune logs behavior.
+
+Run these cases with python -m pytest tests/test_prune_logs.py.
+
+Class:
+    None.
+
+Method:
+    test_prune_rejects_other_tables_and_empty_retention(table, days) (None): Verify that prune rejects other tables and empty retention.
+    test_prune_removes_only_expired_rows_in_batches() (None): Verify that prune removes only expired rows in batches.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import os
 import pytest
 from uuid import uuid4
@@ -12,6 +30,18 @@ from tests.test_backup import disposable_databases
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("table", "days"), [("document", 30), ("transaction_log", 0)])
 async def test_prune_rejects_other_tables_and_empty_retention(table, days):
+    """Verify that prune rejects other tables and empty retention.
+
+    Args:
+        table (Any): Test fixture for table.
+        days (Any): Test fixture for days.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     with pytest.raises(ValueError, match="at least one day"):
         await prune(None, table, days)
 
@@ -19,6 +49,17 @@ async def test_prune_rejects_other_tables_and_empty_retention(table, days):
 @pytest.mark.asyncio
 @pytest.mark.skipif(not os.getenv("LATTICE_TEST_DATABASE_URL"), reason="No disposable PostgreSQL configured")
 async def test_prune_removes_only_expired_rows_in_batches():
+    """Verify that prune removes only expired rows in batches.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     async with disposable_databases(1) as (database,):
         await migrate(database)
         for age in (200, 120, 91, 89, 0):

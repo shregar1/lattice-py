@@ -1,3 +1,22 @@
+"""Represent the stored fields of a blacklist record.
+
+Import Blacklist from models.blacklist.
+
+Class:
+    Blacklist: Represent the stored fields of a blacklist record.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from models.blacklist import Blacklist
+    >>> Blacklist.__name__
+    'Blacklist'
+"""
+
 from datetime import UTC, datetime
 from ipaddress import ip_network
 from typing import Literal, Self
@@ -10,6 +29,27 @@ from models.abstraction import IModel
 
 # A document of the "blacklist" collection in MongoDB. One document blocks one caller.
 class Blacklist(IModel):
+    """Represent the stored fields of a blacklist record.
+
+    Attributes:
+        model_config (ConfigDict): Pydantic settings applied when validating and serializing this model.
+        type (Literal['ip', 'device', 'user', 'tenant']): Type.
+        value (str): Value to process.
+        reason (str | None): Reason.
+        created_by (str | None): Created by.
+        created_at (datetime): Time the record was created.
+        expires_at (datetime | None): Time the record was expires.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        None.
+
+    Example:
+        >>> from models.blacklist import Blacklist
+        >>> Blacklist.__name__
+        'Blacklist'
+    """
+
     model_config = ConfigDict(extra="ignore", validate_assignment=False)
 
     type: Literal["ip", "device", "user", "tenant"]
@@ -24,10 +64,32 @@ class Blacklist(IModel):
     @field_validator("created_at", "expires_at")
     @classmethod
     def _as_utc(cls, value: datetime | None) -> datetime | None:
+        """Return as utc for Blacklist.
+
+        Args:
+            value (datetime | None): Value to process.
+
+        Returns:
+            datetime | None: As utc result for Blacklist.
+
+        Raises:
+            None.
+        """
         return value.replace(tzinfo=UTC) if value and value.tzinfo is None else value
 
     @model_validator(mode="after")
     def _one_spelling(self) -> Self:
+        """Return one spelling for Blacklist.
+
+        Args:
+            None.
+
+        Returns:
+            Self: Self returned to the caller.
+
+        Raises:
+            ValueError: The value is empty.
+        """
         self.value = self.value.strip()
         if not self.value:
             raise ValueError("The value is empty")
@@ -39,4 +101,15 @@ class Blacklist(IModel):
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return "Blacklist"

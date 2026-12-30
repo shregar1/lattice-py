@@ -1,3 +1,40 @@
+"""Expose the public interface of abstractions.
+
+Import shared names from abstractions and use the modules below for their implementations.
+
+File:
+    __init__.py: Expose the package interface.
+    abstraction.py: Define the common interface for abstractions.
+    agent.py: Provide common behavior for the agent layer.
+    column.py: Define column options for column.
+    column_check.py: Define column check abstractions types.
+    configuration.py: Define configuration abstractions types.
+    constant.py: Provide common behavior for the constant layer.
+    controller.py: Provide common behavior for the controller layer.
+    decorator.py: Provide common behavior for the decorator layer.
+    dependency.py: Define dependency abstractions types.
+    deployment.py: Shared context for deploy.
+    dto.py: Provide common behavior for the DTO layer.
+    exception.py: Provide common behavior for the exception layer.
+    factory.py: Provide common behavior for the factory layer.
+    mcp_server.py: Shared context for mcp_server.
+    middleware.py: HTTP middleware implements dispatch. Streaming and WebSocket middleware own __call__.
+    migration.py: Shared context for migrations.
+    model.py: Provide common behavior for the model layer.
+    orchestrator.py: Provide common behavior for the orchestrator layer.
+    repository.py: Define repository abstractions types.
+    router.py: Provide router abstractions operations.
+    script.py: Shared context for scripts.
+    service.py: Define service abstractions types.
+    test.py: Exercise layer behavior.
+    utility.py: Provide common behavior for the utility layer.
+
+Example:
+    >>> from abstractions import AgentLayer
+    >>> AgentLayer is not None
+    True
+"""
+
 from abstractions.abstraction import ILayer
 from abstractions.agent import AgentLayer
 from abstractions.configuration import ConfigurationLayer, StoredConfigurationLayer

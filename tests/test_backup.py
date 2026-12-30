@@ -1,3 +1,34 @@
+"""Test backup behavior.
+
+Run these cases with python -m pytest tests/test_backup.py.
+
+Class:
+    FakeS3: Provide a fake S3 fixture for backup tests.
+
+Method:
+    test_backup_covers_every_migrated_table() (None): Verify that backup covers every migrated table.
+    disposable_databases(count) (Iterator): Return disposable databases.
+    test_snapshot_must_match_the_migrated_schema(tmp_path, monkeypatch) (None): Verify that snapshot must match the migrated schema.
+    legacy_manifest(tmp_path, name, key) (None): Process legacy manifest.
+    archive(tmp_path) (Any): Return archive.
+    test_offline_verification_rejects_corruption(archive, filename) (None): Verify that offline verification rejects corruption.
+    test_offline_verification_compares_committed_checksum(archive) (None): Verify that offline verification compares committed checksum.
+    test_restore_filters_deployment_data_but_preserves_schema(archive, monkeypatch) (None): Verify that restore filters deployment data but preserves schema.
+    test_restore_rejects_source_identifiers_without_connecting(archive) (None): Verify that restore rejects source identifiers without connecting.
+    test_invalid_postgres_target_fails_before_subprocess_or_writes(archive, url) (None): Verify that invalid postgres target fails before subprocess or writes.
+    test_recovery_refuses_existing_objects_even_after_preflight(archive) (None): Verify that recovery refuses existing objects even after preflight.
+    test_postgres_tools_receive_credentials_only_in_environment(monkeypatch, destination, host, port) (None): Verify that postgres tools receive credentials only in environment.
+    legacy_snapshot(root, source, key, urn, monkeypatch) (None): Process legacy snapshot.
+    insert_attempt(source) (None): Insert attempt.
+    test_disposable_snapshot_roundtrip(tmp_path, legacy, monkeypatch) (None): Verify that disposable snapshot roundtrip.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import hashlib
 import io
 import json
@@ -23,13 +54,68 @@ from utilities.database.target import postgres_url
 
 
 class FakeS3:
+    """Provide a fake S3 fixture for backup tests.
+
+    Attributes:
+        objects (dict): Objects.
+
+    Methods:
+        get_object(*, Bucket, Key) (dict): Get object.
+        put_object(*, Bucket, Key, Body, ContentLength, ContentType, IfNoneMatch) (None): Process put object for FakeS3.
+        list_objects_v2(*, Bucket, MaxKeys) (dict): List objects v2.
+        list_object_versions(**kwargs) (dict): List object versions.
+        list_multipart_uploads(**kwargs) (dict): List multipart uploads.
+
+    Example:
+        None.
+    """
+
     def __init__(self):
+        """Initialize FakeS3.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         self.objects = {}
 
     def get_object(self, *, Bucket, Key):
+        """Get object.
+
+        Args:
+            Bucket (Any): Bucket.
+            Key (Any): Key.
+
+        Returns:
+            dict: Object returned to the caller.
+
+        Raises:
+            None.
+        """
         return {"Body": io.BytesIO(self.objects[Bucket, Key])}
 
     def put_object(self, *, Bucket, Key, Body, ContentLength, ContentType, IfNoneMatch):
+        """Process put object for FakeS3.
+
+        Args:
+            Bucket (Any): Bucket.
+            Key (Any): Key.
+            Body (Any): Body.
+            ContentLength (Any): Content length.
+            ContentType (Any): Content type.
+            IfNoneMatch (Any): If none match.
+
+        Returns:
+            None.
+
+        Raises:
+            FileExistsError: When (Bucket, Key) in self.objects evaluates to true.
+        """
         assert IfNoneMatch == "*" and ContentType == "text/plain"
         if (Bucket, Key) in self.objects:
             raise FileExistsError(Key)
@@ -38,16 +124,61 @@ class FakeS3:
         self.objects[Bucket, Key] = data
 
     def list_objects_v2(self, *, Bucket, MaxKeys):
+        """List objects v2.
+
+        Args:
+            Bucket (Any): Bucket.
+            MaxKeys (Any): Max keys.
+
+        Returns:
+            dict: List objects v2 result for FakeS3.
+
+        Raises:
+            None.
+        """
         return {"KeyCount": int(any(bucket == Bucket for bucket, _ in self.objects))}
 
     def list_object_versions(self, **kwargs):
+        """List object versions.
+
+        Args:
+            kwargs (dict): Additional keyword arguments.
+
+        Returns:
+            dict: List object versions result for FakeS3.
+
+        Raises:
+            None.
+        """
         return {"IsTruncated": False}
 
     def list_multipart_uploads(self, **kwargs):
+        """List multipart uploads.
+
+        Args:
+            kwargs (dict): Additional keyword arguments.
+
+        Returns:
+            dict: List multipart uploads result for FakeS3.
+
+        Raises:
+            None.
+        """
         return {"IsTruncated": False}
 
 
 def test_backup_covers_every_migrated_table():
+    """Verify that backup covers every migrated table.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     created = set()
     for sql in migrations._scripts().values():
         created.update(re.findall(r"CREATE TABLE public\.(\w+)", sql))
@@ -56,6 +187,17 @@ def test_backup_covers_every_migrated_table():
 
 @asynccontextmanager
 async def disposable_databases(count):
+    """Return disposable databases.
+
+    Args:
+        count (int): Count.
+
+    Returns:
+        Iterator: Values yielded during disposable databases.
+
+    Raises:
+        None.
+    """
     admin_url = postgres_url(os.environ["LATTICE_TEST_DATABASE_URL"])
     admin = PostgresDatabaseUtility(admin_url)
     created, databases = [], []
@@ -84,6 +226,18 @@ async def disposable_databases(count):
 @pytest.mark.asyncio
 @pytest.mark.skipif(not os.getenv("LATTICE_TEST_DATABASE_URL"), reason="No disposable PostgreSQL configured")
 async def test_snapshot_must_match_the_migrated_schema(tmp_path, monkeypatch):
+    """Verify that snapshot must match the migrated schema.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     client = FakeS3()
     async with disposable_databases(2) as (source, target):
         await migrate(source)
@@ -115,6 +269,19 @@ async def test_snapshot_must_match_the_migrated_schema(tmp_path, monkeypatch):
 
 
 def legacy_manifest(tmp_path, name, key):
+    """Process legacy manifest.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        name (Any): Name that identifies the requested item.
+        key (Any): Lookup key for the requested entry.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     (tmp_path / "objects").mkdir()
     backup.object_path(tmp_path, key).write_bytes(b"hello")
     length, checksum = backup.file_digest(tmp_path / "database.dump")
@@ -138,6 +305,17 @@ def legacy_manifest(tmp_path, name, key):
 
 @pytest.fixture
 def archive(tmp_path):
+    """Return archive.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        Any: Tmp path returned to the caller.
+
+    Raises:
+        None.
+    """
     (tmp_path / "database.dump").write_bytes(b"dump")
     legacy_manifest(tmp_path, "original", "key")
     return tmp_path
@@ -145,6 +323,18 @@ def archive(tmp_path):
 
 @pytest.mark.parametrize("filename", ["manifest.jsonl", "database.dump", "object"])
 def test_offline_verification_rejects_corruption(archive, filename):
+    """Verify that offline verification rejects corruption.
+
+    Args:
+        archive (Any): Test fixture for archive.
+        filename (str): Name of the file being processed.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     assert backup.verify(archive)["database"] == "original"
     path = backup.object_path(archive, "key") if filename == "object" else archive / filename
     path.write_bytes(b"broken")
@@ -153,6 +343,17 @@ def test_offline_verification_rejects_corruption(archive, filename):
 
 
 def test_offline_verification_compares_committed_checksum(archive):
+    """Verify that offline verification compares committed checksum.
+
+    Args:
+        archive (Any): Test fixture for archive.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     header, item = backup._entries(archive)
     header["format"] = 2
     item["committed_sha256"] = hashlib.sha256(b"world").hexdigest()
@@ -165,6 +366,18 @@ def test_offline_verification_compares_committed_checksum(archive):
 
 @pytest.mark.asyncio
 async def test_restore_filters_deployment_data_but_preserves_schema(archive, monkeypatch):
+    """Verify that restore filters deployment data but preserves schema.
+
+    Args:
+        archive (Any): Test fixture for archive.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     keep = (
         b"; Archive\n"
         b"1; 1259 22 TABLE public upload_attempt worker\n"
@@ -176,6 +389,19 @@ async def test_restore_filters_deployment_data_but_preserves_schema(archive, mon
     calls = []
 
     async def pg(url, *args, output=None):
+        """Process pg.
+
+        Args:
+            url (str): Destination or resource address.
+            args (tuple): Additional positional arguments.
+            output (Any): Output.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         calls.append(args)
         if "--list" in args:
             output.write(keep)
@@ -193,6 +419,17 @@ async def test_restore_filters_deployment_data_but_preserves_schema(archive, mon
 
 @pytest.mark.asyncio
 async def test_restore_rejects_source_identifiers_without_connecting(archive):
+    """Verify that restore rejects source identifiers without connecting.
+
+    Args:
+        archive (Any): Test fixture for archive.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     for database, bucket in (("original", "new"), ("recovery", "source"), ("postgres", "new")):
         with pytest.raises(ValueError, match="new database"):
             await backup.restore(archive, f"postgresql://unused/{database}", bucket, FakeS3())
@@ -201,6 +438,18 @@ async def test_restore_rejects_source_identifiers_without_connecting(archive):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("url", ["postgresql:///implicit", "postgresql://one/db?host=two"])
 async def test_invalid_postgres_target_fails_before_subprocess_or_writes(archive, url):
+    """Verify that invalid postgres target fails before subprocess or writes.
+
+    Args:
+        archive (Any): Test fixture for archive.
+        url (str): Destination or resource address.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     with pytest.raises(ValueError, match="explicit PostgreSQL"):
         await backup._pg(url, "pg_dump")
     with pytest.raises(ValueError, match="explicit PostgreSQL"):
@@ -211,6 +460,17 @@ async def test_invalid_postgres_target_fails_before_subprocess_or_writes(archive
 
 
 def test_recovery_refuses_existing_objects_even_after_preflight(archive):
+    """Verify that recovery refuses existing objects even after preflight.
+
+    Args:
+        archive (Any): Test fixture for archive.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     client = FakeS3()
     backup._require_empty_bucket(client, "target")
     client.objects["target", "key"] = b"existing"
@@ -231,13 +491,64 @@ def test_recovery_refuses_existing_objects_even_after_preflight(archive):
     ],
 )
 async def test_postgres_tools_receive_credentials_only_in_environment(monkeypatch, destination, host, port):
+    """Verify that postgres tools receive credentials only in environment.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+        destination (Any): Test fixture for destination.
+        host (str): Test fixture for host.
+        port (int): Test fixture for port.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
+
     class Finished:
+        """Provide a finished fixture for backup tests.
+
+        Attributes:
+            returncode (int): Returncode.
+
+        Methods:
+            wait() (Any): Wait finished.
+
+        Example:
+            None.
+        """
+
         returncode = 0
 
         async def wait(self):
+            """Wait finished.
+
+            Args:
+                None.
+
+            Returns:
+                Any: Returncode returned to the caller.
+
+            Raises:
+                None.
+            """
             return self.returncode
 
     async def capture(*args, env, stdout):
+        """Capture test backup.
+
+        Args:
+            args (tuple): Additional positional arguments.
+            env (Any): Env.
+            stdout (Any): Stdout.
+
+        Returns:
+            Finished: Capture result.
+
+        Raises:
+            None.
+        """
         assert "password-test" not in repr(args)
         assert env["PGPASSWORD"] == "password-test"
         assert env["PGHOST"] == host and env["PGPORT"] == port
@@ -255,6 +566,21 @@ async def test_postgres_tools_receive_credentials_only_in_environment(monkeypatc
 
 async def legacy_snapshot(root, source, key, urn, monkeypatch):
     # Reproduce a genuine pre-integrity dump, including live reservation data.
+    """Process legacy snapshot.
+
+    Args:
+        root (Path): Base directory for related files.
+        source (str): Source snapshot or input from which records are derived.
+        key (Any): Lookup key for the requested entry.
+        urn (str): Stable resource or transaction identifier.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     old = {name: sql for name, sql in migrations._scripts().items() if name.startswith(("0001_", "0002_"))}
     with monkeypatch.context() as patch:
         patch.setattr(migrations, "_scripts", lambda: old)
@@ -284,6 +610,17 @@ async def legacy_snapshot(root, source, key, urn, monkeypatch):
 
 
 async def insert_attempt(source):
+    """Insert attempt.
+
+    Args:
+        source (str): Source snapshot or input from which records are derived.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     await source.execute(
         text("""
         INSERT INTO public.upload_attempt (storage_key, urn, bucket, created_at)
@@ -296,6 +633,19 @@ async def insert_attempt(source):
 @pytest.mark.parametrize("legacy", [False, True])
 @pytest.mark.skipif(not os.getenv("LATTICE_TEST_DATABASE_URL"), reason="No disposable PostgreSQL configured")
 async def test_disposable_snapshot_roundtrip(tmp_path, legacy, monkeypatch):
+    """Verify that disposable snapshot roundtrip.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+        legacy (Any): Test fixture for legacy.
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     admin_url = postgres_url(os.environ["LATTICE_TEST_DATABASE_URL"])
     admin = PostgresDatabaseUtility(admin_url)
     created = []

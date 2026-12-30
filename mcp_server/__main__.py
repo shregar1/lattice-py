@@ -1,4 +1,20 @@
-"""Run one MCP worker against a configured API and identity provider."""
+"""Run one MCP worker against a configured API and identity provider.
+
+Import from_environment, main from mcp_server.__main__.
+
+Class:
+    None.
+
+Method:
+    from_environment() (MCPServer): Construct the result from environment.
+    main() (None): Run the main command using the supplied command-line options.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
 
 import uvicorn
 from pathlib import Path
@@ -6,16 +22,29 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from constants.api.definition.metadata import DOCUMENT_READ_ENV
+from constants.layer.utility import Utility
 from constants.mcp import MCPSetting
+from dependencies.dto import dto_type
+from dependencies.utility import UtilityDependency
 from dtos.mcp.setting import MCPSettingDTO
 from mcp_server.backend import ExternalLoginBackend
 from mcp_server.server import MCPServer
-from utilities.env import EnvUtility
 
 
 def from_environment() -> MCPServer:
-    env = EnvUtility()
-    setting = MCPSettingDTO.build(
+    """Construct the result from environment.
+
+    Args:
+        None.
+
+    Returns:
+        MCPServer: From environment result.
+
+    Raises:
+        ValueError: Set exactly one of MCP_LOGIN_URL or MCP_LOGIN_PATH. MCP_LOGIN_PATH must be a path on the backend. MCP_LOGIN_URL must include its origin. DOCUMENT READ ENV must be true or false.
+    """
+    env = UtilityDependency(Utility.ENV).resolve()
+    setting = dto_type(MCPSettingDTO).build(
         agent=env.require(MCPSetting.AGENT),
         device_fingerprint=env.get("LATTICE_DEVICE_FINGERPRINT"),
         agent_key=env.require(MCPSetting.AGENT_KEY),
@@ -44,6 +73,17 @@ def from_environment() -> MCPServer:
 
 
 def main() -> None:
+    """Run the main command using the supplied command-line options.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     load_dotenv(Path.cwd() / ".env")
     server = from_environment()
     uvicorn.run(

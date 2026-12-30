@@ -1,3 +1,25 @@
+"""Define upload services types.
+
+Supply storage and metadata providers to the upload service. Run the service with a validated document request.
+
+Class:
+    Storage: Define storage behavior for Protocol.
+    Records: Define records behavior for Protocol.
+    UploadService: Validate document uploads and coordinate storage with metadata persistence.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from services.upload import Storage
+    >>> from inspect import signature
+    >>> 'key' in signature(Storage.upload_bytes).parameters
+    True
+"""
+
 import asyncio
 import hashlib
 import json
@@ -6,12 +28,18 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from uuid import UUID, uuid4
 
-from fastapi import Depends, Request
+from fastapi import Depends
 from sqlalchemy.exc import IntegrityError
 
+from constants.layer.repository import Repository
+from constants.layer.utility import Utility
+from dependencies.dto import dto_type
+from dependencies.exception import ExceptionDependency
+from dependencies.repository import RepositoryDependency
+from dependencies.utility import UtilityDependency
 from dtos.request.document.upload import UploadDocumentRequestDTO
 from dtos.response.document.upload import UploadDocumentResponseDTO
-from exceptions.http import BadGatewayException, ConflictException, UnauthorizedException
+from exceptions.app import BadGatewayException, ConflictException, UnauthorizedException
 from repositories.upload import UploadRepository
 from services.abstraction import IRequestService
 from utilities.document.claims import UploadClaims
@@ -22,14 +50,115 @@ from utilities.request.context import get_request_context, set_request_context
 
 
 class Storage(Protocol):
-    async def upload_bytes(self, key: str, data: bytes, content_type: str) -> Any: ...
-    async def delete_object(self, key: str) -> Any: ...
-    async def ready(self) -> bool: ...
+    """Define storage behavior for Protocol.
+
+    Attributes:
+        None.
+
+    Methods:
+        upload_bytes(key, data, content_type) (Any): Upload bytes.
+        delete_object(key) (Any): Delete object.
+        ready() (bool): Return ready for Storage.
+
+    Example:
+        >>> from services.upload import Storage
+        >>> from inspect import signature
+        >>> 'key' in signature(Storage.upload_bytes).parameters
+        True
+    """
+
+    async def upload_bytes(self, key: str, data: bytes, content_type: str) -> Any:
+        """Upload bytes.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+            data (bytes): Input data for this operation.
+            content_type (str): Media type of the payload.
+
+        Returns:
+            Any: Upload bytes result for Storage.
+
+        Raises:
+            None.
+        """
+        ...
+
+    async def delete_object(self, key: str) -> Any:
+        """Delete object.
+
+        Args:
+            key (str): Lookup key for the requested entry.
+
+        Returns:
+            Any: Delete object result for Storage.
+
+        Raises:
+            None.
+        """
+        ...
+
+    async def ready(self) -> bool:
+        """Return ready for Storage.
+
+        Args:
+            None.
+
+        Returns:
+            bool: Whether the ready check succeeds.
+
+        Raises:
+            None.
+        """
+        ...
 
 
 class Records(Protocol):
-    async def find_by_urn(self, urn: str) -> Any: ...
-    def claim_upload(self, urn: UUID) -> AbstractAsyncContextManager[None]: ...
+    """Define records behavior for Protocol.
+
+    Attributes:
+        None.
+
+    Methods:
+        find_by_urn(urn) (Any): Find by urn.
+        claim_upload(urn) (AbstractAsyncContextManager[None]): Claim upload.
+        record(urn, owner, storage_key, file_name, content_type, size_bytes, created_at, sha256, replay_key_hash=None) (Any): Record records.
+        ready() (bool): Return ready for Records.
+
+    Example:
+        >>> from services.upload import Records
+        >>> from inspect import signature
+        >>> 'urn' in signature(Records.find_by_urn).parameters
+        True
+    """
+
+    async def find_by_urn(self, urn: str) -> Any:
+        """Find by urn.
+
+        Args:
+            urn (str): Stable resource or transaction identifier.
+
+        Returns:
+            Any: By urn returned to the caller.
+
+        Raises:
+            None.
+        """
+        ...
+
+    def claim_upload(self, urn: UUID) -> AbstractAsyncContextManager[None]:
+        """Claim upload.
+
+        Args:
+            urn (UUID): Stable resource or transaction identifier.
+
+        Returns:
+            AbstractAsyncContextManager[None]: Claim upload result for Records.
+
+        Raises:
+            None.
+        """
+        ...
+
     async def record(
         self,
         urn: UUID,
@@ -41,33 +170,68 @@ class Records(Protocol):
         created_at: datetime,
         sha256: str,
         replay_key_hash: str | None = None,
-    ) -> Any: ...
-    async def ready(self) -> bool: ...
+    ) -> Any:
+        """Record records.
+
+        Args:
+            urn (UUID): Stable resource or transaction identifier.
+            owner (str): Principal or squad responsible for this resource.
+            storage_key (str): Storage key.
+            file_name (str): File name.
+            content_type (str): Media type of the payload.
+            size_bytes (int): Size bytes.
+            created_at (datetime): Time the record was created.
+            sha256 (str): Sha256.
+            replay_key_hash (str | None): Replay key hash.
+
+        Returns:
+            Any: Record result for Records.
+
+        Raises:
+            None.
+        """
+        ...
+
+    async def ready(self) -> bool:
+        """Return ready for Records.
+
+        Args:
+            None.
+
+        Returns:
+            bool: Whether the ready check succeeds.
+
+        Raises:
+            None.
+        """
+        ...
 
 
-async def get_storage(request: Request) -> Storage:
-    return request.app.state.storage
-
-
-async def get_records(request: Request) -> Records:
-    return request.app.state.records
-
-
-async def get_scanner(request: Request) -> DocumentScanner | None:
-    return request.app.state.scanner
-
-
-async def get_claims(request: Request) -> UploadClaims:
-    return request.app.state.upload_claims
-
-
-_CLAIMS = Depends(get_claims)
-_SCANNER = Depends(get_scanner)
-_STORAGE = Depends(get_storage)
-_RECORDS = Depends(get_records)
+_CLAIMS = Depends(UtilityDependency(Utility.UPLOAD_CLAIMS))
+_SCANNER = Depends(UtilityDependency(Utility.DOCUMENT_SCANNER))
+_STORAGE = Depends(UtilityDependency(Utility.STORAGE_S3))
+_RECORDS = Depends(RepositoryDependency(Repository.UPLOAD))
 
 
 class UploadService(IRequestService):
+    """Validate document uploads and coordinate storage with metadata persistence.
+
+    Attributes:
+        scanner (Any): Scanner.
+        claims (Any): Claims.
+        storage (Storage): Backend responsible for reading and writing data.
+        records (Records): Records.
+
+    Methods:
+        run(request) (UploadDocumentResponseDTO): Check ownership and replay state before persisting the document.
+
+    Example:
+        >>> from services.upload import UploadService
+        >>> from inspect import signature
+        >>> 'request' in signature(UploadService.run).parameters
+        True
+    """
+
     def __init__(
         self,
         storage: Storage = _STORAGE,
@@ -75,16 +239,41 @@ class UploadService(IRequestService):
         scanner: DocumentScanner | None = _SCANNER,
         claims: UploadClaims = _CLAIMS,
     ):
+        """Initialize UploadService.
+
+        Args:
+            storage (Storage): Backend responsible for reading and writing data.
+            records (Records): Records.
+            scanner (DocumentScanner | None): Scanner.
+            claims (UploadClaims): Claims.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         super().__init__()
         self.scanner = None if scanner is _SCANNER else scanner
-        self.claims = UploadClaims() if claims is _CLAIMS else claims
+        self.claims = UtilityDependency(Utility.UPLOAD_CLAIMS).resolve() if claims is _CLAIMS else claims
         self.storage = storage
         self.records = records
 
     async def run(self, request: UploadDocumentRequestDTO) -> UploadDocumentResponseDTO:
+        """Check ownership and replay state before persisting the document.
+
+        Args:
+            request (UploadDocumentRequestDTO): Incoming request and its scoped state.
+
+        Returns:
+            UploadDocumentResponseDTO: Outcome of the upload service operation.
+
+        Raises:
+            UnauthorizedException: Invalid identity.
+        """
         owner = get_request_context("user_urn")
         if not isinstance(owner, str) or not owner.strip() or len(owner) > 255:
-            raise UnauthorizedException("Invalid identity")
+            raise ExceptionDependency.create(UnauthorizedException, "Invalid identity")
         replay_key = None
         if self.idempotency_key:
             scope = ["POST", str(request.urn), get_request_context("tenant_urn"), owner, self.idempotency_key]
@@ -95,6 +284,19 @@ class UploadService(IRequestService):
     async def _upload(
         self, request: UploadDocumentRequestDTO, owner: str, replay_key: str | None
     ) -> UploadDocumentResponseDTO:
+        """Upload upload service.
+
+        Args:
+            request (UploadDocumentRequestDTO): Incoming request and its scoped state.
+            owner (str): Principal or squad responsible for this resource.
+            replay_key (str | None): Replay key.
+
+        Returns:
+            UploadDocumentResponseDTO: Upload result for UploadService.
+
+        Raises:
+            asyncio.CancelledError: When cancelled evaluates to true.
+        """
         name = safe_document_filename(request.file.filename)
         data = await read_document_bytes(request.file)
         content_type = await asyncio.to_thread(verify_document_type, data, name)
@@ -106,7 +308,7 @@ class UploadService(IRequestService):
                 return previous
         if self.scanner is not None:
             await self.scanner.scan(data)
-        document = UploadDocumentResponseDTO(
+        document = dto_type(UploadDocumentResponseDTO)(
             urn=str(request.urn),
             file_name=name,
             content_type=content_type,
@@ -133,6 +335,20 @@ class UploadService(IRequestService):
         self, urn: str, replay_key: str, digest: str, name: str
     ) -> UploadDocumentResponseDTO | None:
         # Both repositories filter by authenticated owner and tenant.
+        """Return previous for UploadService.
+
+        Args:
+            urn (str): Stable resource or transaction identifier.
+            replay_key (str): Replay key.
+            digest (str): Digest.
+            name (str): Name that identifies the requested item.
+
+        Returns:
+            UploadDocumentResponseDTO | None: Previous result for UploadService.
+
+        Raises:
+            ConflictException: Document already exists. This key was already used with a different payload.
+        """
         row = await self.records.find_by_urn(urn)
         if row is None:
             return None
@@ -142,11 +358,13 @@ class UploadService(IRequestService):
         if getattr(row, "replay_key_hash", None) != replay_key or created <= datetime.now(UTC) - timedelta(
             hours=24
         ):
-            raise ConflictException("Document already exists")
+            raise ExceptionDependency.create(ConflictException, "Document already exists")
         if row.sha256 != digest or row.file_name != name:
-            raise ConflictException("This key was already used with a different payload")
+            raise ExceptionDependency.create(
+                ConflictException, "This key was already used with a different payload"
+            )
         self.logger.info("Replaying document upload")
-        return UploadDocumentResponseDTO(
+        return dto_type(UploadDocumentResponseDTO)(
             urn=urn,
             file_name=name,
             content_type=row.content_type,
@@ -163,6 +381,23 @@ class UploadService(IRequestService):
         replay_key: str | None,
     ) -> UploadDocumentResponseDTO | None:
         # Unique to this attempt so a duplicate UUID cannot replace another upload.
+        """Persist upload service.
+
+        Args:
+            document (UploadDocumentResponseDTO): Document.
+            data (bytes): Input data for this operation.
+            owner (str): Principal or squad responsible for this resource.
+            digest (str): Digest.
+            replay_key (str | None): Replay key.
+
+        Returns:
+            UploadDocumentResponseDTO | None: Persist result for UploadService.
+
+        Raises:
+            BadGatewayException: Document storage is unavailable.
+            RuntimeError: Storage refused deletion.
+            ConflictException: Document already exists.
+        """
         key = str(uuid4())
         urn = UUID(document.urn)
         tracked = self.records if isinstance(self.records, UploadRepository) else None
@@ -181,7 +416,9 @@ class UploadService(IRequestService):
                     await self.storage.upload_bytes(key=key, data=data, content_type=document.content_type)
                 except Exception as exc:  # noqa: BLE001 - normalize errors at the storage boundary
                     self.logger.error(f"Upload {key} failed ({type(exc).__name__})")
-                    raise BadGatewayException("Document storage is unavailable") from None
+                    raise ExceptionDependency.create(
+                        BadGatewayException, "Document storage is unavailable"
+                    ) from None
                 uploaded = True
                 await self.records.record(
                     urn=urn,
@@ -216,5 +453,5 @@ class UploadService(IRequestService):
                 increment("upload_cleanup_failures")
                 self.logger.error(f"Orphaned upload {key} ({type(cleanup).__name__})")
             if isinstance(exc, IntegrityError) and getattr(exc.orig, "sqlstate", None) == "23505":
-                raise ConflictException("Document already exists") from None
+                raise ExceptionDependency.create(ConflictException, "Document already exists") from None
             raise

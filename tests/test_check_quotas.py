@@ -1,3 +1,22 @@
+"""Test check quotas behavior.
+
+Run these cases with python -m pytest tests/test_check_quotas.py.
+
+Class:
+    None.
+
+Method:
+    test_probe_exercises_shared_debit_and_denial() (None): Verify that probe exercises shared debit and denial.
+    test_release_rejects_redis_script_permission_error(monkeypatch) (None): Verify that release rejects redis script permission error.
+    test_real_preflight_leaves_only_short_lived_keys(monkeypatch) (None): Verify that real preflight leaves only short lived keys.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import os
 import pytest
 from unittest.mock import AsyncMock
@@ -12,6 +31,17 @@ from scripts.check_quotas import verify_quotas
 
 @pytest.mark.asyncio
 async def test_probe_exercises_shared_debit_and_denial():
+    """Verify that probe exercises shared debit and denial.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     first, second = AsyncMock(), AsyncMock()
     first.eval.return_value = [[1, 30], [1, 30]]
     second.eval.return_value = [[0, 30], [0, 30]]
@@ -28,6 +58,17 @@ async def test_probe_exercises_shared_debit_and_denial():
 
 @pytest.mark.asyncio
 async def test_release_rejects_redis_script_permission_error(monkeypatch):
+    """Verify that release rejects redis script permission error.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     client = AsyncMock()
     client.__aenter__.return_value = client
     client.eval.side_effect = ResponseError("denied ZADD")
@@ -40,6 +81,17 @@ async def test_release_rejects_redis_script_permission_error(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.skipif(not os.getenv("LATTICE_TEST_REDIS_URL"), reason="No disposable Redis configured")
 async def test_real_preflight_leaves_only_short_lived_keys(monkeypatch):
+    """Verify that real preflight leaves only short lived keys.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     from uuid import uuid4
 
     prefix = f"preflight:{uuid4()}:"

@@ -1,4 +1,23 @@
-"""Publish a systemd oneshot result for the Node Exporter textfile collector."""
+"""Publish a systemd oneshot result for the Node Exporter textfile collector.
+
+Run python -m scripts.timer_metrics from the repository root.
+
+Class:
+    None.
+
+Method:
+    publish(directory, timer, result) (None): Publish timer metrics.
+    main() (None): Run the timer metrics command using the supplied command-line options.
+
+Var:
+    None.
+
+Example:
+    >>> from scripts.timer_metrics import publish
+    >>> from inspect import signature
+    >>> 'directory' in signature(publish).parameters
+    True
+"""
 
 import argparse
 import os
@@ -8,6 +27,19 @@ from time import time
 
 
 def publish(directory: Path, timer: str, result: str) -> None:
+    """Publish timer metrics.
+
+    Args:
+        directory (Path): Directory.
+        timer (str): Timer.
+        result (str): Result.
+
+    Returns:
+        None.
+
+    Raises:
+        ValueError: Unknown timer.
+    """
     if timer not in {"backup", "reconcile", "prune"}:
         raise ValueError("Unknown timer")
     # Node Exporter can read the two numeric samples without access to the
@@ -32,7 +64,18 @@ def publish(directory: Path, timer: str, result: str) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Run the timer metrics command using the supplied command-line options.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("timer", choices=("backup", "reconcile", "prune"))
     args = parser.parse_args()
     publish(Path(os.environ["STATE_DIRECTORY"]), args.timer, os.environ["SERVICE_RESULT"])

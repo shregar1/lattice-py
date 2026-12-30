@@ -1,9 +1,40 @@
+"""Configure process logging and application startup.
+
+Import configure_record from startup.
+
+Class:
+    None.
+
+Method:
+    configure_record(record) (None): Configure record.
+
+Var:
+    None.
+
+Example:
+    >>> from startup import configure_record
+    >>> from inspect import signature
+    >>> 'record' in signature(configure_record).parameters
+    True
+"""
+
 import sys
 
 from loguru import logger
 
 
 def configure_record(record):
+    """Configure record.
+
+    Args:
+        record (Any): Record.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     extra = record["extra"]
     for field in (
         "user_urn",

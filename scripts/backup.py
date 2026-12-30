@@ -1,4 +1,30 @@
-"""Snapshot, verify or recover the document database and its immutable S3 objects."""
+"""Snapshot, verify or recover the document database and its immutable S3 objects.
+
+Run python -m scripts.backup from the repository root.
+
+Class:
+    None.
+
+Method:
+    digest(stream, destination=None) (tuple[int, str]): Return digest.
+    file_digest(path) (tuple[int, str]): Return file digest.
+    object_path(root, key) (Path): Return object path.
+    create(root, url, bucket, client, *, endpoint_url=None) (None): Create backup.
+    verify(root) (dict[str, Any]): Verify backup.
+    restore(root, url, bucket, client, *, endpoint_url=None) (None): Restore backup.
+    main() (None): Run the backup command using the supplied command-line options.
+
+Var:
+    BLOCK (Any): Named value for block.
+    SCHEMA_ONLY (tuple): Named value for schema only.
+    TABLES (tuple): Named value for tables.
+
+Example:
+    >>> from scripts.backup import digest
+    >>> from inspect import signature
+    >>> 'stream' in signature(digest).parameters
+    True
+"""
 
 import argparse
 import asyncio
@@ -15,12 +41,13 @@ from typing import Any, BinaryIO
 from dotenv import load_dotenv
 from sqlalchemy import make_url
 
+from constants.layer.repository import Repository
+from constants.layer.utility import Utility
+from dependencies.repository import RepositoryDependency
+from dependencies.utility import UtilityDependency
 from migrations import checksums, migrate
-from repositories.backup import BackupRepository
 from repositories.storage_binding import bind_storage, storage_identity
-from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.database.target import postgres_target, postgres_url
-from utilities.storage.s3 import S3StorageUtility
 
 BLOCK = 1024 * 1024
 SCHEMA_ONLY = ("upload_attempt", "lattice_storage")
@@ -35,6 +62,18 @@ TABLES = (
 
 
 def digest(stream: BinaryIO, destination: BinaryIO | None = None) -> tuple[int, str]:
+    """Return digest.
+
+    Args:
+        stream (BinaryIO): Stream.
+        destination (BinaryIO | None): Destination.
+
+    Returns:
+        tuple[int, str]: Digest result.
+
+    Raises:
+        None.
+    """
     checksum = hashlib.sha256()
     total = 0
     while block := stream.read(BLOCK):
@@ -46,6 +85,17 @@ def digest(stream: BinaryIO, destination: BinaryIO | None = None) -> tuple[int, 
 
 
 def file_digest(path: Path) -> tuple[int, str]:
+    """Return file digest.
+
+    Args:
+        path (Path): Location of the target resource.
+
+    Returns:
+        tuple[int, str]: File digest result.
+
+    Raises:
+        ValueError: Expected a regular backup file at path.name.
+    """
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"Expected a regular backup file at {path.name}")
     with path.open("rb") as stream:
@@ -53,11 +103,36 @@ def file_digest(path: Path) -> tuple[int, str]:
 
 
 def object_path(root: Path, key: str) -> Path:
+    """Return object path.
+
+    Args:
+        root (Path): Base directory for related files.
+        key (str): Lookup key for the requested entry.
+
+    Returns:
+        Path: Object path result.
+
+    Raises:
+        None.
+    """
     return root / "objects" / hashlib.sha256(key.encode()).hexdigest()
 
 
 async def _pg(url: str, *command: str, output: BinaryIO | None = None) -> None:
     # Never pass credentials on argv or inherit unrelated PG* connection settings.
+    """Process pg.
+
+    Args:
+        url (str): Destination or resource address.
+        command (str): Command.
+        output (BinaryIO | None): Output.
+
+    Returns:
+        None.
+
+    Raises:
+        RuntimeError: Command[0] failed.
+    """
     target = postgres_target(url)
     parsed = make_url(url)
     env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "TMPDIR") if k in os.environ}
@@ -83,6 +158,20 @@ async def _pg(url: str, *command: str, output: BinaryIO | None = None) -> None:
 
 
 def _download(client: Any, bucket: str, key: str, target: Path | None = None) -> tuple[int, str]:
+    """Download backup.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+        bucket (str): Object storage bucket.
+        key (str): Lookup key for the requested entry.
+        target (Path | None): Target.
+
+    Returns:
+        tuple[int, str]: Download result.
+
+    Raises:
+        None.
+    """
     with closing(client.get_object(Bucket=bucket, Key=key)["Body"]) as source:
         if target is None:
             return digest(source)
@@ -91,13 +180,28 @@ def _download(client: Any, bucket: str, key: str, target: Path | None = None) ->
 
 
 async def create(root: Path, url: str, bucket: str, client: Any, *, endpoint_url: str | None = None) -> None:
+    """Create backup.
+
+    Args:
+        root (Path): Base directory for related files.
+        url (str): Destination or resource address.
+        bucket (str): Object storage bucket.
+        client (Any): Client used to communicate with the underlying service.
+        endpoint_url (str | None): Endpoint url.
+
+    Returns:
+        None.
+
+    Raises:
+        ValueError: Use a new, empty backup directory. Object length does not match its database record. Object checksum does not match its database record.
+    """
     url = postgres_url(url)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if root.is_symlink() or any(root.iterdir()):
         raise ValueError("Use a new, empty backup directory")
     (root / "objects").mkdir(mode=0o700)
-    database = PostgresDatabaseUtility(url)
-    repository = BackupRepository(database)
+    database = UtilityDependency(Utility.POSTGRES_DATABASE).resolve(url)
+    repository = RepositoryDependency(Repository.BACKUP).resolve(database)
     try:
         async with repository.snapshot(bucket, endpoint_url) as (snapshot, created, history):
             with (root / "database.dump").open("xb") as archive:
@@ -145,6 +249,17 @@ async def create(root: Path, url: str, bucket: str, client: Any, *, endpoint_url
 
 
 def _entries(root: Path) -> Iterator[dict[str, Any]]:
+    """Return entries.
+
+    Args:
+        root (Path): Base directory for related files.
+
+    Returns:
+        Iterator[dict[str, Any]]: Values yielded during entries.
+
+    Raises:
+        ValueError: Invalid manifest record.
+    """
     with (root / "manifest.jsonl").open("rb") as manifest:
         while line := manifest.readline(65536):
             if not line.endswith(b"\n"):
@@ -153,6 +268,17 @@ def _entries(root: Path) -> Iterator[dict[str, Any]]:
 
 
 def verify(root: Path) -> dict[str, Any]:
+    """Verify backup.
+
+    Args:
+        root (Path): Base directory for related files.
+
+    Returns:
+        dict[str, Any]: Header returned to the caller.
+
+    Raises:
+        ValueError: Incomplete or linked backup. Manifest checksum mismatch. Database archive mismatch. Missing committed checksum field. Object checksum differs from committed checksum. Object order or checksum mismatch.
+    """
     marker = root / "manifest.sha256"
     if (
         root.is_symlink()
@@ -186,6 +312,18 @@ def verify(root: Path) -> dict[str, Any]:
 
 
 def _require_empty_bucket(client: Any, bucket: str) -> None:
+    """Require empty bucket.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+        bucket (str): Object storage bucket.
+
+    Returns:
+        None.
+
+    Raises:
+        ValueError: Recovery bucket must be empty. Recovery bucket must have no previous versions. Recovery bucket has active multipart writes.
+    """
     listing = client.list_objects_v2(Bucket=bucket, MaxKeys=1)
     if listing.get("KeyCount") != 0 or listing.get("Contents") or listing.get("IsTruncated"):
         raise ValueError("Recovery bucket must be empty")
@@ -198,6 +336,20 @@ def _require_empty_bucket(client: Any, bucket: str) -> None:
 
 
 def _recover_object(client: Any, bucket: str, root: Path, item: dict[str, Any]) -> None:
+    """Recover object.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+        bucket (str): Object storage bucket.
+        root (Path): Base directory for related files.
+        item (dict[str, Any]): Item.
+
+    Returns:
+        None.
+
+    Raises:
+        ValueError: Restored object checksum mismatch.
+    """
     key = item["key"]
     with object_path(root, key).open("rb") as stream:
         client.put_object(
@@ -215,6 +367,18 @@ def _recover_object(client: Any, bucket: str, root: Path, item: dict[str, Any]) 
 async def _restore_database(archive: Path, url: str) -> None:
     # Older snapshots may carry reservations for uploads that later committed
     # on the source. Exclude deployment-local rows before any SQL is executed.
+    """Restore database.
+
+    Args:
+        archive (Path): Archive.
+        url (str): Destination or resource address.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     name = postgres_target(url).database
     path = str(archive.resolve())
     with TemporaryFile() as listing, NamedTemporaryFile() as filtered:
@@ -239,6 +403,21 @@ async def _restore_database(archive: Path, url: str) -> None:
 
 
 async def restore(root: Path, url: str, bucket: str, client: Any, *, endpoint_url: str | None = None) -> None:
+    """Restore backup.
+
+    Args:
+        root (Path): Base directory for related files.
+        url (str): Destination or resource address.
+        bucket (str): Object storage bucket.
+        client (Any): Client used to communicate with the underlying service.
+        endpoint_url (str | None): Endpoint url.
+
+    Returns:
+        None.
+
+    Raises:
+        ValueError: Recovery requires a new database name and a new bucket name. Backup migrations differ from this release. Restore with the release that created it. Restored database differs from object manifest. Restored database lacks object records.
+    """
     header = await asyncio.to_thread(verify, root)
     url = postgres_url(url)
     name = postgres_target(url).database
@@ -250,8 +429,8 @@ async def restore(root: Path, url: str, bucket: str, client: Any, *, endpoint_ur
         raise ValueError(
             "Backup migrations differ from this release. Restore with the release that created it"
         )
-    database = PostgresDatabaseUtility(url)
-    repository = BackupRepository(database)
+    database = UtilityDependency(Utility.POSTGRES_DATABASE).resolve(url)
+    repository = RepositoryDependency(Repository.BACKUP).resolve(database)
     try:
         await repository.require_empty()
         await asyncio.to_thread(_require_empty_bucket, client, bucket)
@@ -277,7 +456,18 @@ async def restore(root: Path, url: str, bucket: str, client: Any, *, endpoint_ur
 
 
 async def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Run the backup command using the supplied command-line options.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
     parser.add_argument("action", choices=("create", "verify", "restore"))
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
@@ -290,7 +480,7 @@ async def main() -> None:
         if not url or not bucket or not bucket.strip():
             parser.error(f"Set {prefix}DATABASE_URL and {prefix}STORAGE_BUCKET")
         url = postgres_url(url)
-        storage = S3StorageUtility(bucket=bucket)
+        storage = UtilityDependency(Utility.STORAGE_S3).resolve(bucket=bucket)
         try:
             operation = restore if prefix else create
             await operation(

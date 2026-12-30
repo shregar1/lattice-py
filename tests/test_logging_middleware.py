@@ -1,3 +1,26 @@
+"""Test logging middleware behavior.
+
+Run these cases with python -m pytest tests/test_logging_middleware.py.
+
+Class:
+    None.
+
+Method:
+    document(tmp_path) (Iterator): Return document.
+    test_transaction_and_staff_events(document, tmp_path) (None): Verify that transaction and staff events.
+    test_audit_failure_withholds_private_response(document, tmp_path) (None): Verify that audit failure withholds private response.
+    test_local_shutdown_flushes_transactions(tmp_path) (None): Verify that local shutdown flushes transactions.
+    test_postgres_middleware_persistence(tmp_path) (None): Verify that postgres middleware persistence.
+    test_transaction_writer_continues_after_failure() (None): Verify that transaction writer continues after failure.
+    test_lost_transaction_summaries_are_counted() (None): Verify that lost transaction summaries are counted.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import httpx
 import os
 import pytest
@@ -25,6 +48,17 @@ from utilities.hmac import DeviceHMAC
 
 @pytest.fixture
 def document(tmp_path):
+    """Return document.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        Iterator: Values yielded during document.
+
+    Raises:
+        None.
+    """
     app = Application(Settings(local_directory=tmp_path, document_read=True))
     urn = str(uuid4())
     token = app.state.jwt.create_access_token("owner", user_type_code="ADMIN", tenant_urn="tenant")
@@ -35,6 +69,18 @@ def document(tmp_path):
 
 
 def test_transaction_and_staff_events(document, tmp_path):
+    """Verify that transaction and staff events.
+
+    Args:
+        document (Any): Test fixture for document.
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     registry = MiddlewareFactory().registry()
     assert registry[Middleware.STAFF_ACCESS_LOG] is StaffAccessLogMiddleware
     assert registry[Middleware.TRANSACTION_LOG] is TransactionLogMiddleware
@@ -88,6 +134,18 @@ def test_transaction_and_staff_events(document, tmp_path):
 
 
 def test_audit_failure_withholds_private_response(document, tmp_path):
+    """Verify that audit failure withholds private response.
+
+    Args:
+        document (Any): Test fixture for document.
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     client, urn, headers = document
     upload = client.post(
         APIDefinition.DOCUMENT_UPLOAD.url.format(urn=urn),
@@ -109,6 +167,17 @@ def test_audit_failure_withholds_private_response(document, tmp_path):
 
 
 def test_local_shutdown_flushes_transactions(tmp_path):
+    """Verify that local shutdown flushes transactions.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     app = Application(Settings(local_directory=tmp_path, metrics_token="m" * 40))
     with TestClient(
         app, headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"}
@@ -132,6 +201,17 @@ def test_local_shutdown_flushes_transactions(tmp_path):
 @pytest.mark.asyncio
 @pytest.mark.skipif(not os.getenv("LATTICE_TEST_DATABASE_URL"), reason="No disposable PostgreSQL configured")
 async def test_postgres_middleware_persistence(tmp_path):
+    """Verify that postgres middleware persistence.
+
+    Args:
+        tmp_path (Any): Temporary directory isolated to this test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     from repositories.local_upload import LocalDocuments
 
     app = Application(
@@ -188,6 +268,17 @@ async def test_postgres_middleware_persistence(tmp_path):
 
 @pytest.mark.asyncio
 async def test_transaction_writer_continues_after_failure():
+    """Verify that transaction writer continues after failure.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     repository = AsyncMock()
     repository.record_transactions.side_effect = [OSError("offline"), None]
     writer = TransactionLogWriter(repository)
@@ -201,6 +292,17 @@ async def test_transaction_writer_continues_after_failure():
 
 @pytest.mark.asyncio
 async def test_lost_transaction_summaries_are_counted():
+    """Verify that lost transaction summaries are counted.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     repository = AsyncMock()
     repository.record_transactions.side_effect = OSError("offline")
     writer = TransactionLogWriter(repository)

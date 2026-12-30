@@ -1,3 +1,22 @@
+"""Define settings behavior for IConfiguration.
+
+Import Settings from configurations.runtime.
+
+Class:
+    Settings: Define settings behavior for IConfiguration.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from configurations.runtime import Settings
+    >>> callable(Settings.from_env)
+    True
+"""
+
 import os
 import secrets
 from dataclasses import dataclass, field
@@ -9,6 +28,36 @@ from utilities.env import first_env
 
 @dataclass(frozen=True)
 class Settings(IConfiguration):
+    """Define settings behavior for IConfiguration.
+
+    Attributes:
+        environment (str): Environment.
+        title (str): Title.
+        jwt_secret (str): Jwt secret.
+        refresh_secret (str): Refresh secret.
+        previous_secret (str): Previous secret.
+        previous_refresh_secret (str): Previous refresh secret.
+        metrics_token (str): Metrics token.
+        scanner_socket (Path | None): Scanner socket.
+        document_read (bool): Document read.
+        max_concurrent_uploads (int): Max concurrent uploads.
+        blacklist_max_stale_seconds (int): Blacklist max stale seconds.
+        database_url (str): Database url.
+        mongo_url (str): Mongo url.
+        redis_url (str): Redis url.
+        rate_limit_url (str): Rate limit url.
+        bucket (str): Object storage bucket.
+        local_directory (Path): Local directory.
+
+    Methods:
+        from_env() ('Settings'): Load Settings settings from the environment.
+
+    Example:
+        >>> from configurations.runtime import Settings
+        >>> callable(Settings.from_env)
+        True
+    """
+
     environment: str = "development"
     title: str = "lattice-py"
     jwt_secret: str = field(default="", repr=False)
@@ -28,6 +77,17 @@ class Settings(IConfiguration):
     local_directory: Path = Path(".local/documents")
 
     def __post_init__(self) -> None:
+        """Process post init for Settings.
+
+        Args:
+            None.
+
+        Returns:
+            None.
+
+        Raises:
+            ValueError: LATTICE_ENV must be production or development. Invalid upload concurrency or blacklist age limit. CLAMD_SOCKET must be absolute. METRICS_TOKEN must contain at least 32 ASCII characters without spaces. Production requires DATABASE_URL and STORAGE_BUCKET. Production requires JWT_SECRET and JWT_REFRESH_SECRET of at least 32 bytes. Previous signing keys must also contain at least 32 bytes. Use separate signing keys for access and refresh.
+        """
         if self.environment not in ("production", "development"):
             raise ValueError("LATTICE_ENV must be production or development")
         if not 1 <= self.max_concurrent_uploads <= 128 or self.blacklist_max_stale_seconds < 1:
@@ -66,6 +126,17 @@ class Settings(IConfiguration):
 
     @classmethod
     def from_env(cls) -> "Settings":
+        """Load Settings settings from the environment.
+
+        Args:
+            None.
+
+        Returns:
+            'Settings': From env result for Settings.
+
+        Raises:
+            ValueError: Invalid DOCUMENT_SCAN_POLICY. Scanning requires CLAMD_SOCKET. LATTICE_DOCUMENT_READ must be true or false.
+        """
         policy = os.getenv("DOCUMENT_SCAN_POLICY", "")
         if policy and policy not in ("required", "private-only"):
             raise ValueError("Invalid DOCUMENT_SCAN_POLICY")

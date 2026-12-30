@@ -1,3 +1,22 @@
+"""Provide reusable stripe gateway operations.
+
+Import StripeGatewayUtility from utilities.payments.stripe.
+
+Class:
+    StripeGatewayUtility: Provide reusable stripe gateway operations.
+
+Method:
+    None.
+
+Var:
+    None.
+
+Example:
+    >>> from utilities.payments.stripe import StripeGatewayUtility
+    >>> hasattr(StripeGatewayUtility, "STRIPE_API_BASE")
+    True
+"""
+
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -6,6 +25,27 @@ from utilities.payments.abstraction import IPaymentGatewayUtility
 
 
 class StripeGatewayUtility(IPaymentGatewayUtility):
+    """Provide reusable stripe gateway operations.
+
+    Attributes:
+        provider (str): Provider.
+        STRIPE_API_BASE (str): Named value for stripe api base.
+        secret_key (bool): Secret key.
+        webhook_secret (bool): Webhook secret.
+        entity (str): Name used to identify the component within its layer.
+
+    Methods:
+        is_configured() (bool): Check whether is configured.
+        create_checkout_session(*, amount, currency, purpose, payment_urn, success_url, cancel_url, customer_email=None, idempotency_key=None) (dict[str, Any]): Create checkout session.
+        retrieve_checkout_session(session_id, *, amount=None, currency=None, payment_urn=None) (dict[str, Any]): Return retrieve checkout session for StripeGatewayUtility.
+        verify_webhook_signature(raw_body, signature_header) (bool): Verify webhook signature.
+
+    Example:
+        >>> from utilities.payments.stripe import StripeGatewayUtility
+        >>> hasattr(StripeGatewayUtility, "STRIPE_API_BASE")
+        True
+    """
+
     provider: str = "stripe"
 
     STRIPE_API_BASE: str = "https://api.stripe.com"
@@ -17,15 +57,52 @@ class StripeGatewayUtility(IPaymentGatewayUtility):
         *args: Any,
         **kwargs: Any,
     ) -> None:
+        """Initialize StripeGatewayUtility.
+
+        Args:
+            secret_key (str | None): Secret key.
+            webhook_secret (str | None): Webhook secret.
+            args (Any): Additional positional arguments.
+            kwargs (Any): Additional keyword arguments.
+
+        Returns:
+            None.
+
+        Raises:
+            None.
+        """
         super().__init__(*args, **kwargs)
         self.secret_key = secret_key or first_env("STRIPE_SECRET_KEY")
         self.webhook_secret = webhook_secret or first_env("STRIPE_WEBHOOK_SECRET")
 
     def is_configured(self) -> bool:
+        """Check whether is configured.
+
+        Args:
+            None.
+
+        Returns:
+            bool: Whether the configured condition holds.
+
+        Raises:
+            None.
+        """
         return bool(self.secret_key)
 
     @staticmethod
     def _matches_payment(body: dict[str, Any], payment_urn: str) -> bool:
+        """Return matches payment for StripeGatewayUtility.
+
+        Args:
+            body (dict[str, Any]): Payload supplied by the caller.
+            payment_urn (str): Identifier for the payment.
+
+        Returns:
+            bool: Whether the matches payment check succeeds.
+
+        Raises:
+            None.
+        """
         metadata = body.get("metadata")
         return (
             bool(payment_urn.strip())
@@ -45,6 +122,24 @@ class StripeGatewayUtility(IPaymentGatewayUtility):
         customer_email: str | None = None,
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
+        """Create checkout session.
+
+        Args:
+            amount (int): Amount.
+            currency (str): Currency.
+            purpose (str): Purpose.
+            payment_urn (str): Identifier for the payment.
+            success_url (str): Success url.
+            cancel_url (str): Cancel url.
+            customer_email (str | None): Customer email.
+            idempotency_key (str | None): Key used to recognize a retried operation.
+
+        Returns:
+            dict[str, Any]: Checkout session returned to the caller.
+
+        Raises:
+            None.
+        """
         secret = self.secret_key
         form: dict[str, Any] = {
             "mode": "payment",
@@ -98,6 +193,20 @@ class StripeGatewayUtility(IPaymentGatewayUtility):
         currency: str | None = None,
         payment_urn: str | None = None,
     ) -> dict[str, Any]:
+        """Return retrieve checkout session for StripeGatewayUtility.
+
+        Args:
+            session_id (str): Identifier for the session.
+            amount (int | None): Amount.
+            currency (str | None): Currency.
+            payment_urn (str | None): Identifier for the payment.
+
+        Returns:
+            dict[str, Any]: Retrieve checkout session result for StripeGatewayUtility.
+
+        Raises:
+            None.
+        """
         secret = self.secret_key
         result = await self._get_json(
             f"{self.STRIPE_API_BASE}/v1/checkout/sessions/{quote(session_id, safe='')}",
@@ -124,6 +233,18 @@ class StripeGatewayUtility(IPaymentGatewayUtility):
         }
 
     def verify_webhook_signature(self, raw_body: bytes, signature_header: str) -> bool:
+        """Verify webhook signature.
+
+        Args:
+            raw_body (bytes): Raw body.
+            signature_header (str): Signature header.
+
+        Returns:
+            bool: Whether the verify webhook signature check succeeds.
+
+        Raises:
+            None.
+        """
         secret = self.webhook_secret
         if not secret or not signature_header:
             return False
@@ -147,4 +268,15 @@ class StripeGatewayUtility(IPaymentGatewayUtility):
 
     @property
     def entity(self) -> str:
+        """Return the name used to identify this component in its layer.
+
+        Args:
+            None.
+
+        Returns:
+            str: Layer entity name.
+
+        Raises:
+            None.
+        """
         return type(self).__name__

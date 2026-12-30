@@ -1,3 +1,27 @@
+"""Test providers aws behavior.
+
+Run these cases with python -m pytest tests/test_providers_aws.py.
+
+Class:
+    None.
+
+Method:
+    isolated_settings(monkeypatch) (None): Process isolated settings.
+    test_sqs_empty_poll_is_distinct_from_missing_configuration_and_outage() (None): Verify that sqs empty poll is distinct from missing configuration and outage.
+    test_sqs_success_and_failure_are_observable() (None): Verify that sqs success and failure are observable.
+    test_s3_uses_iam_credentials_and_reuses_owned_client(monkeypatch) (None): Verify that s3 uses iam credentials and reuses owned client.
+    test_s3_rejects_partial_credentials_and_accepts_custom_endpoint(monkeypatch) (None): Verify that s3 rejects partial credentials and accepts custom endpoint.
+    test_aws_extras_are_optional_until_configured(monkeypatch) (None): Verify that aws extras are optional until configured.
+    test_s3_follows_continuation_while_respecting_total_limit(limit, expected) (None): Verify that s3 follows continuation while respecting total limit.
+    test_s3_rejects_broken_page_chain_instead_of_returning_partial_data(bad_page) (None): Verify that s3 rejects broken page chain instead of returning partial data.
+
+Var:
+    None.
+
+Example:
+    None.
+"""
+
 import os
 import pytest
 import sys
@@ -10,6 +34,17 @@ from utilities.storage import S3StorageUtility, StorageListingError
 
 @pytest.fixture(autouse=True)
 def isolated_settings(monkeypatch):
+    """Process isolated settings.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     for name in os.environ.copy():
         if name.startswith(("STORAGE_", "R2_", "AWS_", "SQS_")):
             monkeypatch.delenv(name)
@@ -17,6 +52,17 @@ def isolated_settings(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_sqs_empty_poll_is_distinct_from_missing_configuration_and_outage():
+    """Verify that sqs empty poll is distinct from missing configuration and outage.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     queue = SQSUtility()
     with pytest.raises(QueueConfigurationError):
         await queue.receive_messages()
@@ -39,6 +85,17 @@ async def test_sqs_empty_poll_is_distinct_from_missing_configuration_and_outage(
 
 @pytest.mark.asyncio
 async def test_sqs_success_and_failure_are_observable():
+    """Verify that sqs success and failure are observable.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     queue = SQSUtility("queue")
     client = queue._client = Mock()
     client.send_message.side_effect = [{"MessageId": "id"}, {}, TimeoutError("offline")]
@@ -61,6 +118,17 @@ async def test_sqs_success_and_failure_are_observable():
 
 @pytest.mark.asyncio
 async def test_s3_uses_iam_credentials_and_reuses_owned_client(monkeypatch):
+    """Verify that s3 uses iam credentials and reuses owned client.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     pytest.importorskip("botocore.config")
     client = Mock()
     client.put_object.return_value = {"ETag": '"value"'}
@@ -85,6 +153,17 @@ async def test_s3_uses_iam_credentials_and_reuses_owned_client(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_s3_rejects_partial_credentials_and_accepts_custom_endpoint(monkeypatch):
+    """Verify that s3 rejects partial credentials and accepts custom endpoint.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     pytest.importorskip("botocore.config")
     build = Mock()
     monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(client=build))
@@ -107,6 +186,17 @@ async def test_s3_rejects_partial_credentials_and_accepts_custom_endpoint(monkey
 
 @pytest.mark.asyncio
 async def test_aws_extras_are_optional_until_configured(monkeypatch):
+    """Verify that aws extras are optional until configured.
+
+    Args:
+        monkeypatch (Any): Fixture that restores patched state after the test.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     monkeypatch.setitem(sys.modules, "boto3", None)
     assert not await S3StorageUtility(bucket="bucket").ready()
     with pytest.raises(QueueConfigurationError, match="boto3"):
@@ -116,6 +206,18 @@ async def test_aws_extras_are_optional_until_configured(monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("limit,expected", [(None, ["a", "b", "c"]), (2, ["a", "b"]), (1, ["a"]), (0, [])])
 async def test_s3_follows_continuation_while_respecting_total_limit(limit, expected):
+    """Verify that s3 follows continuation while respecting total limit.
+
+    Args:
+        limit (int): Upper bound enforced by the operation.
+        expected (Any): Test fixture for expected.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     storage = S3StorageUtility(bucket="bucket")
     client = storage._client = Mock()
     client.list_objects_v2.side_effect = [
@@ -146,6 +248,17 @@ async def test_s3_follows_continuation_while_respecting_total_limit(limit, expec
     ],
 )
 async def test_s3_rejects_broken_page_chain_instead_of_returning_partial_data(bad_page):
+    """Verify that s3 rejects broken page chain instead of returning partial data.
+
+    Args:
+        bad_page (Any): Test fixture for bad page.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
     storage = S3StorageUtility(bucket="bucket")
     client = storage._client = Mock()
     client.list_objects_v2.side_effect = [
