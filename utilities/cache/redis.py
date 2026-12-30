@@ -1,13 +1,24 @@
 import json
+import logging
 from collections import OrderedDict
 from time import monotonic
 from typing import Any
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
+from redis.exceptions import TimeoutError as RedisTimeout
 
 from utilities.abstraction import IUtility
 from utilities.env import first_env
+
+
+async def close_redis(client: Redis) -> None:
+    """Retry only teardown. Redis also uses the short connect timeout for socket close."""
+    try:
+        await client.aclose()
+    except RedisTimeout:
+        logging.getLogger(__name__).warning("Redis close timed out, retrying once")
+        await client.aclose()
 
 
 class RedisUtility(IUtility):
@@ -162,7 +173,7 @@ class RedisUtility(IUtility):
 
     async def close(self) -> None:
         if self.client is not None and self._owns_client:
-            await self.client.aclose()
+            await close_redis(self.client)
 
     @property
     def entity(self) -> str:

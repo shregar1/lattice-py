@@ -83,3 +83,15 @@ async def test_shared_coordination_does_not_fall_back_on_outage():
     assert not await local.set("key", "duplicate", nx=True)
     assert await local.getdel("key") == "local"
     assert await local.getdel("key") is None
+
+
+@pytest.mark.asyncio
+async def test_shutdown_preserves_cancellation(monkeypatch):
+    from asyncio import CancelledError
+
+    client = AsyncMock()
+    client.aclose.side_effect = CancelledError()
+    monkeypatch.setattr("utilities.cache.redis.Redis.from_url", lambda *args, **kw: client)
+    with pytest.raises(CancelledError):
+        await RedisUtility(url="redis://cache").close()
+    client.aclose.assert_awaited_once()

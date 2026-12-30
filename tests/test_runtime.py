@@ -388,3 +388,38 @@ async def test_unhandled_failure_preserves_correlation_and_redacts_logs(tmp_path
     assert urn in combined and "RuntimeError" in combined and "status=500" in combined
     assert "private details" not in combined + result.text
     assert "sensitive-value" not in combined + result.text
+
+
+@pytest.mark.asyncio
+async def test_shutdown_retries_owned_redis_clients_once(tmp_path, monkeypatch):
+    from redis.exceptions import TimeoutError as RedisTimeout
+
+    cache, rate = AsyncMock(), AsyncMock()
+    for client in (cache, rate):
+        client.aclose.side_effect = [RedisTimeout(), None]
+    clients = {"redis://cache": cache, "redis://rate": rate}
+    monkeypatch.setattr("application.Redis.from_url", lambda url, **kw: clients[url])
+    app = create_app(
+        Settings(local_directory=tmp_path, redis_url="redis://cache", rate_limit_url="redis://rate")
+    )
+    async with app.router.lifespan_context(app):
+        cache.aclose.assert_not_awaited()
+        rate.aclose.assert_not_awaited()
+    assert cache.aclose.await_count == rate.aclose.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_persistent_redis_close_timeout_surfaces_after_cleanup(tmp_path, monkeypatch):
+    from redis.exceptions import TimeoutError as RedisTimeout
+
+    rate = AsyncMock()
+    rate.aclose.side_effect = RedisTimeout()
+    monkeypatch.setattr("application.Redis.from_url", Mock(return_value=rate))
+    app = create_app(Settings(local_directory=tmp_path, rate_limit_url="redis://rate"))
+    cache_close = AsyncMock()
+    monkeypatch.setattr(app.state.cache, "close", cache_close)
+    with pytest.raises(RedisTimeout):
+        async with app.router.lifespan_context(app):
+            pass
+    cache_close.assert_awaited_once()
+    assert rate.aclose.await_count == 2

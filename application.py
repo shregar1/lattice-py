@@ -44,7 +44,7 @@ from repositories.middleware_log import MiddlewareLogRepository
 from repositories.upload import UploadRepository
 from services.transaction_log import TransactionLogWriter
 from services.upload import Records, Storage
-from utilities.cache.redis import RedisUtility
+from utilities.cache.redis import RedisUtility, close_redis
 from utilities.database.mongo import MongoDatabaseUtility
 from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.document.scanner import DocumentScanner
@@ -108,7 +108,7 @@ def create_app(
         async with AsyncExitStack() as stack:
             stack.push_async_callback(cache.close)
             if rate_client is not None:
-                stack.push_async_callback(rate_client.aclose)
+                stack.push_async_callback(close_redis, rate_client)
             if s3 is not None:
                 stack.push_async_callback(s3.close)
             if db is not None:
