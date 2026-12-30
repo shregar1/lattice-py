@@ -22,7 +22,8 @@ URL = os.getenv("LATTICE_TEST_DATABASE_URL")
 
 @pytest.mark.skipif(not URL, reason="No disposable PostgreSQL configured")
 @pytest.mark.asyncio
-async def test_concurrent_uploads_commit_one_document():
+@pytest.mark.parametrize("keyed", [False, True])
+async def test_concurrent_uploads_commit_one_document(keyed):
     assert URL
     settings = Settings(
         environment="production",
@@ -50,6 +51,8 @@ async def test_concurrent_uploads_commit_one_document():
         try:
             assert (await client.get("/ready")).status_code == 200
             assert (await client.get("/docs")).status_code == 404
+            if keyed:
+                client.headers["Idempotency-Key"] = "concurrent"
             responses = await asyncio.gather(
                 *(
                     client.post(url, files={"file": ("receipt.txt", data, "text/plain")})
@@ -59,6 +62,8 @@ async def test_concurrent_uploads_commit_one_document():
             assert sorted(r.status_code for r in responses) == [201, 409]
             rows = await db.fetch(select(table).where(table.c.urn == urn))
             assert len(rows) == len(storage.objects) == 1
+            if keyed:
+                assert storage.writes == 1
             row = rows[0]
             assert row["owner"] == "owner"
             assert row["size_bytes"] == len(storage.objects[row["storage_key"]][0])
@@ -69,7 +74,8 @@ async def test_concurrent_uploads_commit_one_document():
 
 @pytest.mark.skipif(not URL, reason="No disposable PostgreSQL configured")
 @pytest.mark.asyncio
-async def test_real_commit_with_missing_acknowledgement_preserves_object(monkeypatch):
+@pytest.mark.parametrize("keyed", [False, True])
+async def test_real_commit_with_missing_acknowledgement_preserves_object(monkeypatch, keyed):
     from contextlib import asynccontextmanager
 
     assert URL
@@ -95,6 +101,8 @@ async def test_real_commit_with_missing_acknowledgement_preserves_object(monkeyp
         ) as client,
     ):
         await migrate(db)
+        if keyed:
+            client.headers["Idempotency-Key"] = "lost-ack"
         monkeypatch.setattr(repo, "attempt", lost_acknowledgement)
         token = app.state.jwt.create_access_token("owner", user_type_code="ADMIN", tenant_urn="tenant")
         url = APIDefinition.DOCUMENT_UPLOAD.url.format(urn=urn)
@@ -111,7 +119,11 @@ async def test_real_commit_with_missing_acknowledgement_preserves_object(monkeyp
             expected = {rows[0]["storage_key"]: (b"original", "text/plain")}
             assert storage.objects == expected
             monkeypatch.setattr(repo, "attempt", attempt)
-            assert (await send()).status_code == 409
+            retry = await send()
+            assert retry.status_code == (201 if keyed else 409)
+            if keyed:
+                assert retry.headers["Idempotency-Replayed"] == "true"
+                assert storage.writes == 1
             assert storage.objects == expected
         finally:
             await db.execute(delete(table).where(table.c.urn == urn))

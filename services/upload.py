@@ -1,7 +1,8 @@
 import asyncio
 import hashlib
-from contextlib import nullcontext
-from datetime import UTC, datetime
+import json
+from contextlib import AbstractAsyncContextManager, nullcontext
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from uuid import UUID, uuid4
 
@@ -16,7 +17,7 @@ from services.abstraction import IService
 from utilities.document.scanner import DocumentScanner
 from utilities.document.uploads import read_document_bytes, safe_document_filename, verify_document_type
 from utilities.metrics import increment
-from utilities.request.context import get_request_context
+from utilities.request.context import get_request_context, set_request_context
 
 
 class Storage(Protocol):
@@ -26,6 +27,8 @@ class Storage(Protocol):
 
 
 class Records(Protocol):
+    async def find_by_urn(self, urn: str) -> Any: ...
+    def claim_upload(self, urn: UUID) -> AbstractAsyncContextManager[None]: ...
     async def record(
         self,
         urn: UUID,
@@ -36,6 +39,7 @@ class Records(Protocol):
         size_bytes: int,
         created_at: datetime,
         sha256: str,
+        replay_key_hash: str | None = None,
     ) -> Any: ...
     async def ready(self) -> bool: ...
 
@@ -76,6 +80,15 @@ class UploadService(IService):
         name = safe_document_filename(request.file.filename)
         data = await read_document_bytes(request.file)
         content_type = await asyncio.to_thread(verify_document_type, data, name)
+        digest = await asyncio.to_thread(lambda: hashlib.sha256(data).hexdigest())
+        replay_key = None
+        if self.idempotency_key:
+            scope = ["POST", str(request.urn), get_request_context("tenant_urn"), owner, self.idempotency_key]
+            replay_key = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+            previous = await self._previous(str(request.urn), replay_key, digest, name)
+            if previous:
+                set_request_context(upload_replayed=True)
+                return previous
         if self.scanner is not None:
             await self.scanner.scan(data)
         document = UploadDocumentResponseDTO(
@@ -86,7 +99,7 @@ class UploadService(IService):
             created_at=datetime.now(UTC),
         )
         # Do not let a request cancellation interrupt the gap between object and metadata writes.
-        save = asyncio.create_task(self._persist(document, data, owner))
+        save = asyncio.create_task(self._persist(document, data, owner, digest, replay_key))
         cancelled = False
         while not save.done():
             try:
@@ -94,22 +107,61 @@ class UploadService(IService):
             except asyncio.CancelledError:
                 # Repeated cancellations must not propagate to a pending commit.
                 cancelled = True
-        save.result()
+        previous = save.result()
         if cancelled:
             raise asyncio.CancelledError
-        return document
+        if replay_key:
+            set_request_context(upload_replayed=previous is not None)
+        return previous or document
 
-    async def _persist(self, document: UploadDocumentResponseDTO, data: bytes, owner: str) -> None:
+    async def _previous(
+        self, urn: str, replay_key: str, digest: str, name: str
+    ) -> UploadDocumentResponseDTO | None:
+        # Both repositories filter by authenticated owner and tenant.
+        row = await self.records.find_by_urn(urn)
+        if row is None:
+            return None
+        created = row.created_at
+        if isinstance(created, str):
+            created = datetime.fromisoformat(created)
+        if getattr(row, "replay_key_hash", None) != replay_key or created <= datetime.now(UTC) - timedelta(
+            hours=24
+        ):
+            raise ConflictException("Document already exists")
+        if row.sha256 != digest or row.file_name != name:
+            raise ConflictException("This key was already used with a different payload")
+        self.logger.info("Replaying document upload")
+        return UploadDocumentResponseDTO(
+            urn=urn,
+            file_name=name,
+            content_type=row.content_type,
+            size_bytes=row.size_bytes,
+            created_at=created,
+        )
+
+    async def _persist(
+        self,
+        document: UploadDocumentResponseDTO,
+        data: bytes,
+        owner: str,
+        digest: str,
+        replay_key: str | None,
+    ) -> UploadDocumentResponseDTO | None:
         # Unique to this attempt so a duplicate UUID cannot replace another upload.
         key = str(uuid4())
-        digest = await asyncio.to_thread(lambda: hashlib.sha256(data).hexdigest())
         urn = UUID(document.urn)
         tracked = self.records if isinstance(self.records, UploadRepository) else None
         bucket = getattr(self.storage, "bucket", "") or ""
         attempt = tracked.attempt(urn, key, bucket) if tracked else nullcontext()
         uploaded = False
         try:
-            async with attempt:
+            claim = self.records.claim_upload(urn) if replay_key else nullcontext()
+            async with attempt, claim:
+                # A competing upload can commit between the fast lookup and the claim.
+                if replay_key:
+                    previous = await self._previous(document.urn, replay_key, digest, document.file_name)
+                    if previous:
+                        return previous
                 try:
                     await self.storage.upload_bytes(key=key, data=data, content_type=document.content_type)
                 except Exception as exc:  # noqa: BLE001 - normalize errors at the storage boundary
@@ -125,9 +177,14 @@ class UploadService(IService):
                     size_bytes=len(data),
                     sha256=digest,
                     created_at=document.created_at,
+                    **({"replay_key_hash": replay_key} if replay_key else {}),
                 )
+            return None
         except (Exception, asyncio.CancelledError) as exc:
             if not uploaded:
+                # A rejected claim rolled back the attempt deletion before PUT.
+                if tracked and isinstance(exc, ConflictException):
+                    await tracked.forget_attempt(key)
                 raise
             rejected = isinstance(exc, IntegrityError) and not exc.connection_invalidated
             if not (rejected or isinstance(exc, ConflictException)):

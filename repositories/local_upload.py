@@ -1,6 +1,8 @@
 import asyncio
 import json
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from types import SimpleNamespace
@@ -29,6 +31,19 @@ class LocalDocuments:
 
     async def delete_object(self, key: str) -> None:
         await asyncio.to_thread(self._object(key).unlink, missing_ok=True)
+
+    @asynccontextmanager
+    async def claim_upload(self, urn: UUID) -> AsyncIterator[None]:
+        # Keep the inode stable across workers. OS releases the lock on crash.
+        import fcntl
+
+        self.root.mkdir(parents=True, mode=0o700, exist_ok=True)
+        with (self.root / f".{urn}.lock").open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise ConflictException("Document upload in progress, retry with the same key") from exc
+            yield
 
     async def record(self, urn: UUID, **values: Any) -> None:
         payload = json.dumps(

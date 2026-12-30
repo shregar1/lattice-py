@@ -18,6 +18,7 @@ class Document(IModel):
     content_type: str = StringField(min_length=1)
     size_bytes: int = IntegerField(gt=0)
     sha256: str | None = None
+    replay_key_hash: str | None = None
     created_at: datetime
 
     @property

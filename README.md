@@ -16,7 +16,18 @@ Optional `Idempotency-Key` and `X-Device-Fingerprint` values are logged for
 correlation. Use opaque identifiers of up to 255 characters from
 `A-Z a-z 0-9 : . _ ~ + / = -` without spaces. Keep credentials and personal
 data out of these fields. Only `Idempotency-Key` is recognized for retries.
-Logging it alone does not prevent a repeated operation.
+
+For `POST /api/v1/admin/document/{urn}/upload`, the same tenant and owner
+can retry the same key, document URN, normalized filename and file bytes for
+24 hours. The server returns the saved metadata without uploading again.
+Changing the multipart boundary is safe. After expiry, an existing document
+still returns HTTP 409. Apply migration `0005_upload_replay.sql` with the
+existing migration runner before deploying PostgreSQL workers.
+
+Keyed successes return `Idempotency-Replayed: false` on the first write and
+`true` on retries. Each attempt gets fresh transaction and reference context.
+An overlapping write or changed payload returns HTTP 409. Retry an in-progress
+request with the same key. Failed writes that roll back leave the key available.
 
 ## Run locally
 

@@ -8,7 +8,7 @@ from sqlalchemy import ColumnElement, and_, insert, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from constants.exception import ExceptionMessage
-from exceptions.http import BadGatewayException, ForbiddenException
+from exceptions.http import BadGatewayException, ConflictException, ForbiddenException
 from models.document import Document
 from repositories.abstraction import IRepository
 from utilities.request.context import get_request_context
@@ -82,6 +82,19 @@ class UploadRepository(IRepository):
                 raise RuntimeError("Upload reservation is unavailable")
             yield
 
+    @asynccontextmanager
+    async def claim_upload(self, urn: UUID) -> AsyncIterator[None]:
+        connection = self.postgres_database.current_connection
+        if connection is None:
+            raise RuntimeError("Upload claim requires an active attempt")
+        locked = await connection.scalar(
+            text("SELECT pg_try_advisory_xact_lock(hashtextextended(:target, 0))"),
+            {"target": f"document:{urn}"},
+        )
+        if not locked:
+            raise ConflictException("Document upload in progress, retry with the same key")
+        yield
+
     async def forget_attempt(self, key: str) -> None:
         await self.postgres_database.execute(
             text("DELETE FROM public.upload_attempt WHERE storage_key = :key").bindparams(key=key)
@@ -145,6 +158,7 @@ class UploadRepository(IRepository):
         size_bytes: int,
         created_at: datetime,
         sha256: str | None = None,
+        replay_key_hash: str | None = None,
     ) -> Document:
         # Both sides of this ownership check are known before opening a connection.
         user = get_request_context("user_urn")
@@ -160,6 +174,7 @@ class UploadRepository(IRepository):
             content_type=content_type,
             size_bytes=size_bytes,
             sha256=sha256,
+            replay_key_hash=replay_key_hash,
             created_at=created_at,
         )
         rows = await self.run_query(query.returning(*table.c))

@@ -156,3 +156,66 @@ def test_no_live_configuration(monkeypatch):
     for key in ("MONGO_URL", "DATABASE_URL", "STORAGE_BUCKET", "REDIS_URL", "RATE_LIMIT_REDIS_URL"):
         monkeypatch.setenv(key, "invalid")
     assert simulation.Simulation().run(strict=True) == 0
+
+
+def test_keyed_retry_survives_restart(client, tmp_path):
+    url = _url()
+    files = {"file": ("abc.txt", b"hello")}
+    headers = {"Idempotency-Key": "once"}
+    first = client.post(url, files=files, headers=headers)
+    assert first.status_code == 201, first.text
+    assert first.headers["Idempotency-Replayed"] == "false"
+    storage = client.app.state.storage
+    app = create_app(Settings(local_directory=tmp_path), storage=storage)
+    with TestClient(app, headers={"X-Reference-ID": "second", **headers}) as retry:
+        token = app.state.jwt.create_access_token("admin", user_type_code="ADMIN")
+        retry.headers.update({"authorization": f"Bearer {token}"})
+        second = retry.post(url, files=files)
+        assert second.status_code == 201, second.text
+        assert second.headers["Idempotency-Replayed"] == "true"
+        assert second.json()["data"] == first.json()["data"]
+        assert second.headers["X-Reference-ID"] == "second"
+        assert second.headers["X-Transaction-URN"] != first.headers["X-Transaction-URN"]
+        assert retry.post(url, files={"file": ("abc.txt", b"changed")}).status_code == 409
+        assert retry.post(url, files={"file": ("other.txt", b"hello")}).status_code == 409
+        assert storage.writes == 1
+        other = app.state.jwt.create_access_token("other", user_type_code="ADMIN")
+        assert retry.post(url, headers={"authorization": f"Bearer {other}"}, files=files).status_code == 409
+        assert len(storage.objects) == 1
+
+
+def test_keyed_upload_busy_and_failure(client, tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    url = _url()
+    storage = client.app.state.storage
+    upload = storage.upload_bytes
+    started, resume = Event(), Event()
+
+    async def fail(**kwargs):
+        raise OSError
+
+    async def pause(**kwargs):
+        import asyncio
+
+        started.set()
+        await asyncio.to_thread(resume.wait, 5)
+        await upload(**kwargs)
+
+    def send():
+        return client.post(url, files={"file": ("abc.txt", b"hello")}, headers={"Idempotency-Key": "once"})
+
+    monkeypatch.setattr(storage, "upload_bytes", fail)
+    assert send().status_code == 502
+    monkeypatch.setattr(storage, "upload_bytes", pause)
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(send)
+        try:
+            assert started.wait(3)
+            assert send().status_code == 409
+        finally:
+            resume.set()
+        assert first.result().status_code == 201
+    assert send().headers["Idempotency-Replayed"] == "true"
+    assert storage.writes == 1
