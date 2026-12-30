@@ -1,9 +1,9 @@
 from typing import Final
 
-from constants.abstraction import IConstant
+from constants.middleware.abstraction import IMiddlewareConstant
 
 
-class BlacklistType(IConstant):
+class BlacklistType(IMiddlewareConstant):
     IP: Final[str] = "ip"
     DEVICE: Final[str] = "device"
     USER: Final[str] = "user"
@@ -17,7 +17,7 @@ class BlacklistType(IConstant):
         return "BlacklistType"
 
 
-class Blacklist(IConstant):
+class Blacklist(IMiddlewareConstant):
     # A new block takes effect within this time.
     REFRESH_SECONDS: Final[int] = 30
 

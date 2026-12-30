@@ -12,6 +12,7 @@ from constants.http.header import HTTPHeader
 from constants.http.method import HTTPMethod
 from dtos.middleware import APIDTO
 from utilities.hmac import DeviceHMAC
+from utilities.simulation.abstraction import ISimulationUtility
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore", StarletteDeprecationWarning)
@@ -20,7 +21,7 @@ with warnings.catch_warnings():
 
 # TestClient runs the app's startup and shutdown and carries WebSockets; ASGITransport carries HTTP.
 # Both use one event loop, because a database connection only works on the loop that opened it.
-class SimulationClient:
+class SimulationClient(ISimulationUtility):
     BASE_URL: Final[str] = "http://testserver"
     CALLER: Final[tuple[str, int]] = ("127.0.0.1", 50000)
     READ_METHODS: Final[tuple[str, ...]] = (HTTPMethod.GET, HTTPMethod.HEAD, HTTPMethod.OPTIONS)

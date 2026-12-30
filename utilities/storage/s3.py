@@ -71,6 +71,7 @@ class S3StorageUtility(IStorageUtility):
             self._require_configured()
             try:
                 import boto3
+
                 from botocore.config import Config
             except ImportError as exc:
                 raise RuntimeError(

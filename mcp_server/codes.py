@@ -5,6 +5,7 @@ from redis.asyncio import Redis
 
 from constants.mcp import MCP
 from dtos.mcp.grant import MCPGrantDTO
+from mcp_server.abstraction import IMCPServer
 from mcp_server.seal import Seal
 
 
@@ -12,7 +13,7 @@ class GrantCode(AuthorizationCode):
     grant: MCPGrantDTO
 
 
-class AuthorizationCodes:
+class AuthorizationCodes(IMCPServer):
     """Only single-worker deployments can keep pending sign-ins in memory."""
 
     def __init__(self, seal: Seal, redis: Redis | None) -> None:

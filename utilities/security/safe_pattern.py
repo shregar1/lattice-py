@@ -5,11 +5,11 @@ from re import _parser as parser  # type: ignore[attr-defined]
 from typing import Any
 
 from exceptions.http import BadInputException
-from utilities.abstraction import IUtility
+from utilities.security.abstraction import ISecurityUtility
 
 
 # A repeat inside a repeat, as in (a+)+$, can keep a processor busy for years on a short text.
-class SafePatternUtility(IUtility):
+class SafePatternUtility(ISecurityUtility):
     MAXIMUM_TEXT = 10_000
     MAXIMUM_PATTERN = 500
     REPEATS = (signs.MAX_REPEAT, signs.MIN_REPEAT)

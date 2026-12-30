@@ -4,10 +4,10 @@ import argparse
 import asyncio
 import os
 
+from repositories.storage_binding import bind_storage, storage_identity
 from repositories.upload import UploadRepository
 from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.database.target import postgres_target, postgres_url
-from utilities.storage.binding import bind_storage, storage_identity
 from utilities.storage.s3 import S3StorageUtility
 
 

@@ -7,12 +7,13 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from constants.exception import ExceptionKey
 from constants.http import HTTPStatus
+from middlewares.websocket.abstraction import IWebsocketMiddleware
 from utilities.env import first_env
 from utilities.request.response import error_response
 from utilities.websocket import refuse_websocket
 
 
-class WebSocketOriginMiddleware:
+class WebSocketOriginMiddleware(IWebsocketMiddleware):
     def __init__(
         self, app: ASGIApp, allowed_origins: Sequence[str] | None = None, *args: Any, **kwargs: Any
     ) -> None:

@@ -3,10 +3,10 @@ from typing import Any
 
 from cryptography.fernet import Fernet
 
-from utilities.abstraction import IUtility
+from utilities.crypto.abstraction import ICryptoUtility
 
 
-class FernetCryptoUtility(IUtility):
+class FernetCryptoUtility(ICryptoUtility):
     def __init__(
         self,
         encryption_key: str | None = None,

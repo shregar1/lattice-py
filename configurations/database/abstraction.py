@@ -1,5 +1,5 @@
-from configurations.abstraction import IConfiguration
+from configurations.abstraction import IStoredConfiguration
 
 
-class IDatabaseConfiguration(IConfiguration):
+class IDatabaseConfiguration(IStoredConfiguration):
     pass

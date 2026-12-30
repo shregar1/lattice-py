@@ -2,20 +2,21 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from dtos.simulation import CaseResultDTO
+from scripts.simulation.abstraction import ISimulationScript
 from scripts.simulation.journeys import JOURNEYS
 from scripts.simulation.runner import SimulationRunner
 from utilities.simulation.client import SimulationClient
 
 
-class Simulation:
+class Simulation(ISimulationScript):
     def run(self, *, strict: bool = False) -> int:
         results: list[CaseResultDTO] = []
         # Never load deployment credentials, databases or object storage for examples.
         with TemporaryDirectory() as directory:
-            app = create_app(Settings(local_directory=Path(directory)))
+            app = Application(Settings(local_directory=Path(directory)))
             token = app.state.jwt.create_access_token("simulation", user_type_code="ADMIN")
             with SimulationClient(app) as client:
                 runner = SimulationRunner(client, {"admin_token": token})

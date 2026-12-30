@@ -7,11 +7,12 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from constants.middleware import MiddlewareHeader
 from constants.middleware.websocket import WebSocketLimit
+from middlewares.websocket.abstraction import IWebsocketMiddleware
 from utilities.request.client import client_ip, route_path
 from utilities.request.context import clear_request_context, set_request_context
 
 
-class WebSocketContextMiddleware:
+class WebSocketContextMiddleware(IWebsocketMiddleware):
     def __init__(self, app: ASGIApp, *args: Any, **kwargs: Any) -> None:
         self.app = app
 

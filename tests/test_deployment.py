@@ -1,9 +1,8 @@
+import httpx
+import pytest
 from hashlib import sha256
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
-
-import httpx
-import pytest
 
 from configurations.runtime import Settings
 from deploy import release

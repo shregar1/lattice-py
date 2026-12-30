@@ -1,9 +1,9 @@
 from typing import Final
 
-from constants.abstraction import IConstant
+from constants.exception.abstraction import IExceptionConstant
 
 
-class ExceptionMessage(IConstant):
+class ExceptionMessage(IExceptionConstant):
     BAD_INPUT: Final[str] = "Bad input"
     NOT_FOUND: Final[str] = "Resource not found"
     UNAUTHORIZED: Final[str] = "Authorization required"

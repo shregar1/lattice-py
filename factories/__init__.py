@@ -3,6 +3,7 @@ from typing import Any
 
 # Loaded on demand: the orchestrator and service factories import their whole layer.
 _EXPORTS = {
+    "IFactory": "factories.abstraction",
     "AgentFactory": "factories.agent",
     "ConfigurationFactory": "factories.configuration",
     "ExceptionFactory": "factories.exception",

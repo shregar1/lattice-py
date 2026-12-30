@@ -2,12 +2,12 @@ from collections.abc import Mapping
 from typing import Any
 
 from exceptions.http import UnauthorizedException
-from utilities.abstraction import IUtility
+from utilities.security.abstraction import ISecurityUtility
 
 
 # For "Sign in with Microsoft", Google and others. Give it claims from a token whose signature,
 # issuer and audience were already checked.
-class ExternalIdentityUtility(IUtility):
+class ExternalIdentityUtility(ISecurityUtility):
     # The key to store with the account. Never the email address: at some providers the
     # administrator of any tenant can set it to the address of somebody else.
     @staticmethod

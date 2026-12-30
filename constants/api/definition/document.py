@@ -2,8 +2,8 @@ from typing import Final
 
 from fastapi.responses import JSONResponse
 
-from constants.api.abstraction import IAPIConstant
 from constants.api.agent_access import APIAgentAccess
+from constants.api.definition.abstraction import IDefinitionAPIConstant
 from constants.api.definition.responses import APIResponses
 from constants.api.description import APIDescription
 from constants.api.operation_key import APIOperationKey
@@ -19,7 +19,7 @@ from dtos.response.document.upload import UploadDocumentResponseDTO
 from dtos.response.envelope import Envelope
 
 
-class DocumentAPI(IAPIConstant):
+class DocumentAPI(IDefinitionAPIConstant):
     DOCUMENT_UPLOAD: Final[APIDTO] = APIDTO(
         method=HTTPMethod.POST,
         path=APIPath.ADMIN_DOCUMENT_UPLOAD,

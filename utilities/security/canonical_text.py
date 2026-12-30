@@ -1,10 +1,10 @@
 import unicodedata
 
-from utilities.abstraction import IUtility
+from utilities.security.abstraction import ISecurityUtility
 
 
 # Names that look alike must not become two accounts. Compare and store the canonical form.
-class CanonicalTextUtility(IUtility):
+class CanonicalTextUtility(ISecurityUtility):
     # Scripts that share letter shapes with Latin.
     LOOKALIKES = frozenset({"CYRILLIC", "GREEK", "ARMENIAN", "CHEROKEE", "COPTIC"})
 

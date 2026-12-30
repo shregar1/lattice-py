@@ -6,6 +6,7 @@ from importlib.resources import files
 
 from sqlalchemy import text
 
+from migrations.abstraction import IMigration
 from utilities.database.postgres import PostgresDatabaseUtility
 
 
@@ -58,3 +59,6 @@ async def migrate(database: PostgresDatabaseUtility) -> list[str]:
                 {"name": name, "checksum": checksums[name]},
             )
         return pending
+
+
+__all__ = ["IMigration"]

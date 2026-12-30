@@ -6,12 +6,12 @@ from cryptography.exceptions import InvalidTag, UnsupportedAlgorithm
 from constants.exception import ExceptionKey
 from constants.http import HTTPStatus
 from constants.middleware import MiddlewareHeader
-from middlewares.abstraction import IMiddleware
+from middlewares.encryption.abstraction import IEncryptionMiddleware
 from utilities.crypto.ecdh import ECDHUtility
 from utilities.request.response import error_response
 
 
-class ECDHDecryptionMiddleware(IMiddleware):
+class ECDHDecryptionMiddleware(IEncryptionMiddleware):
     def __init__(self, app: Any, ecdh_utility: ECDHUtility | None = None, *args: Any, **kwargs: Any) -> None:
         super().__init__(app, *args, **kwargs)
         self.ecdh_utility = ecdh_utility or ECDHUtility()

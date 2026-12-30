@@ -4,11 +4,12 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from repositories.middleware_log import MiddlewareLogRepository
+from services.abstraction import IService
 from startup import logger
 from utilities.metrics import increment
 
 
-class TransactionLogWriter:
+class TransactionLogWriter(IService):
     MAX_QUEUED = 2000
     MAX_BATCH = 100
     STOP_SECONDS = 5

@@ -4,9 +4,10 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from dtos.middleware.request_context import PostRequestContext, PreRequestContext
+from tests.abstraction import ITest
 
 
-class PreRequestContextTests(TestCase):
+class PreRequestContextTests(ITest, TestCase):
     def test_matching_immutable_fields_and_identity_enrichment(self):
         pre = PreRequestContext.from_verified(uuid4().hex, "reference", "verified-device")
         self.assertIsNone(pre.idempotency_key)

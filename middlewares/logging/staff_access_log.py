@@ -5,15 +5,16 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from constants.lookup.user_type import UserType
 from dtos.middleware.api import APIDTO
-from repositories.middleware_log import MiddlewareLogRepository
+from middlewares.logging.abstraction import ILoggingMiddleware
+from services.staff_access import StaffAccessService
 from utilities.metrics import increment
 
 
-class StaffAccessLogMiddleware:
+class StaffAccessLogMiddleware(ILoggingMiddleware):
     """Record private reads before any part of the response reaches the caller."""
 
-    def __init__(self, app: ASGIApp, apis: Sequence[APIDTO], repository: MiddlewareLogRepository) -> None:
-        self.repository = repository
+    def __init__(self, app: ASGIApp, apis: Sequence[APIDTO], service: StaffAccessService) -> None:
+        self.service = service
         self.app = app
         self.private = {api.operation_id: api.private_data for api in apis if api.private_data}
 
@@ -37,7 +38,7 @@ class StaffAccessLogMiddleware:
                         "ip_address": state["ip_address"],
                     }
                     try:
-                        await self.repository.record_staff_access(event)
+                        await self.service.record(event)
                     except Exception:
                         increment("staff_access_log_failures")
                         raise

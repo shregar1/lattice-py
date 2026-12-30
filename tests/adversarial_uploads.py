@@ -1,12 +1,12 @@
 """Reproducible retry journeys using isolated files and application instances."""
 
+import pytest
 from random import Random
 from uuid import UUID
 
-import pytest
 from fastapi.testclient import TestClient
 
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from constants.api.definition import APIDefinition
 from utilities.hmac import DeviceHMAC
@@ -19,7 +19,7 @@ def test_retry_journey(tmp_path, seed):
     url = APIDefinition.DOCUMENT_UPLOAD.url.format(urn=urn)
     key = f"retry-{rng.getrandbits(128):032x}"
     data = rng.randbytes(rng.randint(1, 512)).hex().encode()
-    app = create_app(Settings(local_directory=tmp_path))
+    app = Application(Settings(local_directory=tmp_path))
 
     def admin(tenant):
         token = app.state.jwt.create_access_token("owner", user_type_code="ADMIN", tenant_urn=tenant)

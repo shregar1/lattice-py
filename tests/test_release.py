@@ -1,15 +1,15 @@
 import asyncio
+import jwt
+import pytest
 import secrets
 import threading
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
-import jwt
-import pytest
 from fastapi.testclient import TestClient
 
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from constants.api.definition import APIDefinition
 from dtos.configuration.auth.agent import AgentConfigurationDTO
@@ -82,7 +82,7 @@ async def test_s3_probe_single_flight_after_timeouts():
 
 def test_metrics_are_private_and_aggregate(tmp_path):
     token = secrets.token_urlsafe(40)
-    app = create_app(Settings(local_directory=tmp_path, metrics_token=token))
+    app = Application(Settings(local_directory=tmp_path, metrics_token=token))
     with TestClient(
         app, headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"}
     ) as client:
@@ -124,7 +124,7 @@ async def test_scanner_protocol(tmp_path, monkeypatch):
 
 
 def test_no_unscanned_writes(tmp_path):
-    app = create_app(Settings(local_directory=tmp_path, scanner_socket=tmp_path / "clamd"))
+    app = Application(Settings(local_directory=tmp_path, scanner_socket=tmp_path / "clamd"))
     app.state.scanner = AsyncMock()
     app.state.scanner.ready.return_value = False
     app.state.scanner.scan.side_effect = [ScanUnavailable("offline"), BadInputException("blocked")]
@@ -161,7 +161,7 @@ def test_optional_metadata_enforces_owner_tenant_and_agent(tmp_path, monkeypatch
     monkeypatch.setattr(
         "middlewares.access.agent.AgentConfiguration.get_instance", lambda: SimpleNamespace(config=config)
     )
-    app = create_app(Settings(local_directory=tmp_path, document_read=True))
+    app = Application(Settings(local_directory=tmp_path, document_read=True))
     with TestClient(
         app, headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"}
     ) as client:

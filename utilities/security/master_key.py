@@ -5,11 +5,11 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from utilities.abstraction import IUtility
 from utilities.env import first_env
+from utilities.security.abstraction import ISecurityUtility
 
 
-class MasterKeyUtility(IUtility):
+class MasterKeyUtility(ISecurityUtility):
     MAGIC_HEADER: bytes = b"MK01"
     NONCE_LENGTH: int = 12
     KEY_LENGTH: int = 32

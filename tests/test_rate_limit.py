@@ -1,8 +1,8 @@
+import httpx
+import pytest
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
-import httpx
-import pytest
 from redis.cluster import key_slot
 from redis.exceptions import RedisError
 from starlette.datastructures import Headers

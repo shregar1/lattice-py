@@ -1,9 +1,10 @@
+from scripts.abstraction import IScript
 from utilities.security.key import KeyUtility
 
 
 # Makes a key for an agent or for the MCP server. The key is shown once: give it to the MCP
 # server and put only the hash in configs/auth/agent/config.json.
-class AgentKey:
+class AgentKey(IScript):
     def run(self) -> None:
         utility = KeyUtility()
         key = utility.generate()

@@ -1,8 +1,8 @@
 """Run one MCP worker against a configured API and identity provider."""
 
+import uvicorn
 from pathlib import Path
 
-import uvicorn
 from dotenv import load_dotenv
 
 from constants.api.definition.metadata import DOCUMENT_READ_ENV

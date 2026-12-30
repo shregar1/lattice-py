@@ -1,10 +1,10 @@
 from typing import Any
 
 from constants.middleware import MiddlewareHeader
-from middlewares.abstraction import IMiddleware
+from middlewares.response.abstraction import IResponseMiddleware
 
 
-class SecurityHeadersMiddleware(IMiddleware):
+class SecurityHeadersMiddleware(IResponseMiddleware):
     async def dispatch(self, request: Any, call_next: Any) -> Any:
         response = await call_next(request)
         for name, value in MiddlewareHeader.SECURITY:

@@ -6,11 +6,10 @@ from loguru import logger
 def configure_record(record):
     extra = record["extra"]
     for field in (
-        "user_id",
         "user_urn",
-        "user_type_id",
+        "user_type_code",
+        "tenant_urn",
         "urn",
-        "reference_id",
         "reference_urn",
         "idempotency_key",
         "device_fingerprint",
@@ -31,8 +30,8 @@ logger.configure(
             "backtrace": False,
             "format": (
                 "{time:YYYY-MM-DD HH:mm:ss.SSS} {level} {name} urn={extra[urn]} "
-                "reference_id={extra[reference_id]} reference_urn={extra[reference_urn]} "
-                "user_id={extra[user_id]} user_urn={extra[user_urn]} user_type_id={extra[user_type_id]} "
+                "reference_urn={extra[reference_urn]} "
+                "user_urn={extra[user_urn]} user_type_code={extra[user_type_code]} tenant_urn={extra[tenant_urn]} "
                 "idempotency_key={extra[idempotency_key]} device_fingerprint={extra[device_fingerprint]} {message}"
             ),
         }

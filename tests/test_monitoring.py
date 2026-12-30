@@ -1,11 +1,10 @@
 import asyncio
+import httpx
+import pytest
 from pathlib import Path
 from unittest.mock import AsyncMock
 
-import httpx
-import pytest
-
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from scripts import timer_metrics
 from utilities.hmac import DeviceHMAC
@@ -19,7 +18,7 @@ async def test_only_completed_readiness_checks_advance_heartbeat(tmp_path, monke
     storage = AsyncMock()
     storage.ready.side_effect = [False, True]
     settings = Settings(local_directory=tmp_path, metrics_token=token)
-    app = create_app(settings, storage=storage, records=storage)
+    app = Application(settings, storage=storage, records=storage)
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(

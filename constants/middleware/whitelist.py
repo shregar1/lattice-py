@@ -1,12 +1,12 @@
 from typing import Final
 
-from constants.abstraction import IConstant
 from constants.api.definition import APIS as DEFINITIONS
+from constants.middleware.abstraction import IMiddlewareConstant
 from dtos.middleware.api import APIDTO
 from dtos.middleware.whitelist import WhitelistRuleDTO
 
 
-class Whitelist(IConstant):
+class Whitelist(IMiddlewareConstant):
     # Every API in APIDefinition that has a whitelist.
     APIS: Final[tuple[APIDTO, ...]] = tuple(
         definition for definition in DEFINITIONS if definition.whitelist is not None

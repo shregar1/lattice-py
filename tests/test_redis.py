@@ -1,6 +1,6 @@
+import pytest
 from unittest.mock import AsyncMock
 
-import pytest
 from redis.exceptions import RedisError
 
 from utilities.cache.redis import RedisUtility

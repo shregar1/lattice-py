@@ -13,7 +13,7 @@ from dtos.request.document.upload import UploadDocumentRequestDTO
 from dtos.response.document.upload import UploadDocumentResponseDTO
 from exceptions.http import BadGatewayException, ConflictException, UnauthorizedException
 from repositories.upload import UploadRepository
-from services.abstraction import IService
+from services.abstraction import IRequestService
 from utilities.document.claims import UploadClaims
 from utilities.document.scanner import DocumentScanner
 from utilities.document.uploads import read_document_bytes, safe_document_filename, verify_document_type
@@ -67,7 +67,7 @@ _STORAGE = Depends(get_storage)
 _RECORDS = Depends(get_records)
 
 
-class UploadService(IService):
+class UploadService(IRequestService):
     def __init__(
         self,
         storage: Storage = _STORAGE,

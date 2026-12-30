@@ -1,9 +1,8 @@
 import os
+import pytest
 import sys
 from types import SimpleNamespace
 from unittest.mock import ANY, Mock
-
-import pytest
 
 from utilities.queue import QueueConfigurationError, QueueError, SQSUtility
 from utilities.storage import S3StorageUtility, StorageListingError

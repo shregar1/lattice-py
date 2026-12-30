@@ -1,9 +1,9 @@
 from typing import Final
 
-from constants.abstraction import IConstant
+from constants.middleware.abstraction import IMiddlewareConstant
 
 
-class ConditionalCache(IConstant):
+class ConditionalCache(IMiddlewareConstant):
     MAX_AGE_SECONDS: Final[int] = 60
     MAX_ENTRIES: Final[int] = 500
     MAX_BODY_BYTES: Final[int] = 1024 * 1024

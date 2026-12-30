@@ -1,5 +1,5 @@
-from services.abstraction import IService
+from services.abstraction import IRequestService
 
 
-class IRepositoryService(IService):
+class IRepositoryService(IRequestService):
     pass

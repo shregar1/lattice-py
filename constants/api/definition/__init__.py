@@ -1,7 +1,9 @@
 from inspect import getmembers
 
+from constants.api.definition.abstraction import IDefinitionAPIConstant
 from constants.api.definition.document import DocumentAPI
 from dtos.middleware.api import APIDTO
+from dtos.middleware.api_definition import APIDefinitionDTO
 
 
 class APIDefinition(DocumentAPI):
@@ -10,6 +12,8 @@ class APIDefinition(DocumentAPI):
         return "APIDefinition"
 
 
-APIS = tuple(item for _, item in getmembers(APIDefinition) if isinstance(item, APIDTO))
-if len({api.operation_id for api in APIS}) != len(APIS):
-    raise ValueError("API operation IDs must be unique")
+APIS = APIDefinitionDTO(
+    apis=tuple(item for _, item in getmembers(APIDefinition) if isinstance(item, APIDTO))
+).apis
+
+__all__ = ["APIS", "APIDefinition", "IDefinitionAPIConstant"]

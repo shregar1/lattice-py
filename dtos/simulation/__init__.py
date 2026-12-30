@@ -1,6 +1,6 @@
 from dtos.simulation.abstraction import ISimulationDTO
 from dtos.simulation.case import CaseDTO, CaseResultDTO
-from dtos.simulation.receive import ReceiveDisconnectDTO, ReceiveDTO, ReceiveRequestDTO
+from dtos.simulation.receive import ReceiveDTO, ReceiveDisconnectDTO, ReceiveRequestDTO
 from dtos.simulation.scope import ASGIVersionDTO, ScopeDTO
 from dtos.simulation.send import SendBodyDTO, SendDTO, SendStartDTO
 

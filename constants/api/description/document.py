@@ -1,11 +1,11 @@
 from typing import Final
 
-from constants.api.abstraction import IAPIConstant
+from constants.api.description.abstraction import IDescriptionAPIConstant
 from constants.api.size import DOCUMENT_MAX_BYTES
 from dtos.middleware.description import APIDescriptionDTO
 
 
-class DocumentDescription(IAPIConstant):
+class DocumentDescription(IDescriptionAPIConstant):
     DOCUMENT_UPLOAD: Final[APIDescriptionDTO] = APIDescriptionDTO(
         does="Saves one document and records its original filename.",
         use_when="The user wants to add a new document, such as a contract or a report.",

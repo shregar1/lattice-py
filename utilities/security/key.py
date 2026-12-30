@@ -3,11 +3,11 @@ import hmac
 import secrets
 from typing import Final
 
-from utilities.abstraction import IUtility
+from utilities.security.abstraction import ISecurityUtility
 
 
 # A key is random and long, so a plain SHA-256 is enough to store it safely.
-class KeyUtility(IUtility):
+class KeyUtility(ISecurityUtility):
     KEY_BYTES: Final[int] = 32
 
     def generate(self, length: int = KEY_BYTES) -> str:

@@ -7,10 +7,10 @@ from starlette.responses import Response
 
 from constants.http import HTTPMethod
 from constants.middleware import ConditionalCache, MiddlewareHeader
-from middlewares.abstraction import IMiddleware
+from middlewares.response.abstraction import IResponseMiddleware
 
 
-class ConditionalCacheMiddleware(IMiddleware):
+class ConditionalCacheMiddleware(IResponseMiddleware):
     def __init__(
         self,
         app: Any,

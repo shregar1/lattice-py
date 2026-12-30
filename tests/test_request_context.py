@@ -1,12 +1,12 @@
 import asyncio
-
 import httpx
 import pytest
+
 from fastapi import Request
 from fastapi.testclient import TestClient
 
 from abstractions.service import ServiceLayer
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from startup import logger
 from utilities.hmac import DeviceHMAC
@@ -21,7 +21,7 @@ def assert_headers(response, ref):
 
 
 def test_required_reference_and_error_headers(tmp_path):
-    app = create_app(Settings(local_directory=tmp_path))
+    app = Application(Settings(local_directory=tmp_path))
     with TestClient(app) as client:
         for headers in (
             {},
@@ -70,7 +70,7 @@ class ProbeService(ServiceLayer):
 
 @pytest.mark.asyncio
 async def test_concurrent_state_and_log_context(tmp_path):
-    app = create_app(Settings(local_directory=tmp_path))
+    app = Application(Settings(local_directory=tmp_path))
     service = ProbeService()
     proofs = [DeviceHMAC.from_env().issue() for _ in range(2)]
 
@@ -118,7 +118,10 @@ async def test_concurrent_state_and_log_context(tmp_path):
             key, device = "retry" if i else None, proofs[i].split(".")[1]
             assert response.json() == [ref, ref, key, device, ref, key, device, urn, urn]
             (fields,) = [r["extra"] for r in records if r["extra"]["urn"] == urn]
-            assert fields["reference_id"] == ref
+            assert fields["reference_urn"] == ref
+            assert fields["tenant_urn"] == "-"
+            assert fields["user_type_code"] == "ADMIN"
+            assert not any(key.endswith("_id") for key in fields)
             assert fields["idempotency_key"] == log_identity("idempotency_key", key)
             assert fields["device_fingerprint"] == log_identity("device_fingerprint", device)
         assert service.reference_id is None

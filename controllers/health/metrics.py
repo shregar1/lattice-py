@@ -5,11 +5,12 @@ from starlette.datastructures import Headers
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from middlewares.abstraction import IMiddleware
 from utilities.metrics import exposition, observe
 from utilities.request.client import route_path
 
 
-class MonitoringMiddleware:
+class MonitoringMiddleware(IMiddleware):
     """One process per scrape target. No URL, identity or user-provided labels."""
 
     def __init__(self, app: ASGIApp, token: str):

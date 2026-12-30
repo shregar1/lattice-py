@@ -8,12 +8,12 @@ from typing import Any
 from constants.middleware.blacklist import Blacklist, BlacklistType
 from constants.mongo import MongoSetting
 from startup import logger
-from utilities.abstraction import IUtility
 from utilities.metrics import increment
+from utilities.security.abstraction import ISecurityUtility
 
 
 # Every block is held in memory, so a request never waits for MongoDB.
-class BlacklistUtility(IUtility):
+class BlacklistUtility(ISecurityUtility):
     def __init__(
         self,
         refresh_seconds: float = Blacklist.REFRESH_SECONDS,

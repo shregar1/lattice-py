@@ -48,7 +48,7 @@ mcp_server = ["templates/*.html"]
 migrations = ["*.sql"]
 
 [tool.setuptools]
-py-modules = ["application", "main", "startup"]
+py-modules = ["app", "main", "startup"]
 
 [tool.setuptools.packages.find]
 include = ["abstractions*", "agents*", "configurations*", "constants*", "controllers*", "decorators*", "dependencies*", "dtos*", "exceptions*", "factories*", "mcp_server*", "middlewares*", "migrations*", "models*", "scripts*", "orchestrator*", "repositories*", "services*", "utilities*"]
@@ -60,3 +60,7 @@ line-length = 110
 pythonpath = ["."]
 testpaths = ["tests"]
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff.lint]
+# make check-imports enforces direct imports first, even for third-party modules.
+extend-ignore = ["I001"]

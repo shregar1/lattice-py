@@ -8,6 +8,7 @@ from services.llm.herogpu import HeroGPUClientService
 from services.llm.openai import OpenAIClientService
 from services.llm.openrouter import OpenRouterClientService
 from services.llm.vercel import VercelClientService
+from services.metadata import MetadataService
 from services.upload import UploadService
 
 
@@ -16,6 +17,7 @@ class ServiceFactory(IFactory[ServiceLayer]):
     def registry(self) -> dict[str, type[Any]]:
         return {
             Service.UPLOAD: UploadService,
+            Service.METADATA: MetadataService,
             Service.ANTHROPIC_CLIENT_SERVICE: AnthropicClientService,
             Service.HEROGPU_CLIENT_SERVICE: HeroGPUClientService,
             Service.OPENAI_CLIENT_SERVICE: OpenAIClientService,

@@ -1,11 +1,11 @@
+import pytest
 from uuid import uuid4
 
-import pytest
 from fastapi.testclient import TestClient
 
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
-from constants.api.definition import APIS, APIDefinition
+from constants.api.definition import APIDefinition, APIS
 from constants.api.size import DOCUMENT_MAX_BYTES
 from dtos.response.envelope import Envelope
 from scripts.simulation import __main__ as simulation
@@ -34,7 +34,7 @@ def _url():
 
 @pytest.fixture
 def client(tmp_path):
-    app = create_app(Settings(local_directory=tmp_path), storage=Storage())
+    app = Application(Settings(local_directory=tmp_path), storage=Storage())
     with TestClient(
         app, headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"}
     ) as client:
@@ -169,7 +169,7 @@ def test_keyed_retry_survives_restart(client, tmp_path):
     assert first.status_code == 201, first.text
     assert first.headers["Idempotency-Replayed"] == "false"
     storage = client.app.state.storage
-    app = create_app(Settings(local_directory=tmp_path), storage=storage)
+    app = Application(Settings(local_directory=tmp_path), storage=storage)
     with TestClient(
         app,
         headers={

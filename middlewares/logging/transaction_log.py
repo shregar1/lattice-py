@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from middlewares.logging.abstraction import ILoggingMiddleware
 from services.transaction_log import TransactionLogWriter
 from startup import logger
 from utilities.request.client import route_path
@@ -12,7 +13,7 @@ from utilities.request.client import route_path
 UNRECORDED = frozenset({"/health", "/ready", "/metrics"})
 
 
-class TransactionLogMiddleware:
+class TransactionLogMiddleware(ILoggingMiddleware):
     """Record one HTTP transaction, including rejections before routing."""
 
     def __init__(self, app: ASGIApp, writer: TransactionLogWriter) -> None:
@@ -55,9 +56,9 @@ class TransactionLogMiddleware:
                     }
                 )
             logger.bind(
-                user_id=state.get("user_id"),
                 user_urn=state.get("user_urn"),
-                user_type_id=state.get("user_type_id"),
+                user_type_code=getattr(state.get("post_context"), "user_type_code", None),
+                tenant_urn=state.get("tenant_urn"),
             ).info(
                 "transaction {} {} status={} elapsed_ms={:.2f} urn={}",
                 scope["method"],

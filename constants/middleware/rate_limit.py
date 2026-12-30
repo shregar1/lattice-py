@@ -1,10 +1,10 @@
 from typing import Final
 
-from constants.abstraction import IConstant
+from constants.middleware.abstraction import IMiddlewareConstant
 from dtos.middleware.rate_limit import RateLimitDTO, RateLimitRuleDTO
 
 
-class RateLimit(IConstant):
+class RateLimit(IMiddlewareConstant):
     GLOBAL: Final[RateLimitDTO] = RateLimitDTO(requests=100, window_seconds=60)
     # Callers remembered in this process when Redis is not used.
     MAX_BUCKETS: Final[int] = 8192

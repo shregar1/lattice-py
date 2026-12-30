@@ -1,16 +1,16 @@
 import asyncio
+import brotli
+import httpx
+import pytest
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
-import brotli
-import httpx
-import pytest
 from fastapi import Request
 from starlette.responses import PlainTextResponse, StreamingResponse
 
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from constants.api.agent_access import APIAgentAccess
 from constants.api.definition import APIDefinition
@@ -26,7 +26,7 @@ from utilities.security.blacklist import BlacklistUtility
 def test_invalid_proxy_configuration_fails_before_accepting_traffic(monkeypatch):
     monkeypatch.setenv("TRUSTED_PROXY_CIDRS", "invalid")
     with pytest.raises(ValueError, match="invalid"):
-        create_app(Settings())
+        Application(Settings())
 
 
 def credentials(app, tenant="tenant-a"):
@@ -60,7 +60,7 @@ async def test_blacklist_startup_snapshot_recovery_and_shutdown(tmp_path):
         ConnectionError("refresh outage"),
         [],
     ]
-    app = create_app(Settings(local_directory=tmp_path), blacklist_repository=repository)
+    app = Application(Settings(local_directory=tmp_path), blacklist_repository=repository)
     policy = app.state.blacklist
     tenant = credentials(app)
     async with running(app) as client:
@@ -99,7 +99,7 @@ async def test_mounted_blacklist_expires_and_recovers_once_per_outage(tmp_path, 
     repository = AsyncMock(spec=BlacklistRepository)
     repository.list.side_effect = [[], ConnectionError(), []]
     settings = Settings(local_directory=tmp_path, blacklist_max_stale_seconds=60)
-    app = create_app(settings, blacklist_repository=repository)
+    app = Application(settings, blacklist_repository=repository)
     async with running(app, "/mounted") as client:
         headers = credentials(app)
         now += 59
@@ -151,7 +151,7 @@ async def test_blacklist_bounds_initial_and_refresh_reads_and_polls_again(monkey
 
 
 def test_short_blacklist_lifetime_leaves_time_for_snapshot_read(tmp_path):
-    app = create_app(Settings(local_directory=tmp_path, blacklist_max_stale_seconds=10))
+    app = Application(Settings(local_directory=tmp_path, blacklist_max_stale_seconds=10))
     policy = app.state.blacklist
     assert 0 < policy.refresh_seconds + policy.read_timeout_seconds < 10
 
@@ -216,7 +216,7 @@ async def test_mounted_upload_concurrency_rejects_before_body_read_and_releases(
 
     storage = AsyncMock()
     storage.upload_bytes.side_effect = pause_upload
-    app = create_app(Settings(local_directory=tmp_path, max_concurrent_uploads=1), storage=storage)
+    app = Application(Settings(local_directory=tmp_path, max_concurrent_uploads=1), storage=storage)
     headers = credentials(app)
     files = {"file": ("receipt.txt", b"abc", "text/plain")}
     path = APIDefinition.DOCUMENT_UPLOAD.url
@@ -261,7 +261,7 @@ async def test_dependency_failures_affect_readiness_only(tmp_path):
     storage.ready.side_effect = [False, True, True]
     records = AsyncMock()
     records.ready.side_effect = [ConnectionError("offline"), True]
-    app = create_app(Settings(local_directory=tmp_path), storage=storage, records=records)
+    app = Application(Settings(local_directory=tmp_path), storage=storage, records=records)
     async with running(app) as client:
         for _ in range(2):
             response = await client.get("/ready")
@@ -283,12 +283,12 @@ async def test_shutdown_closes_remaining_clients_when_one_disconnect_fails(tmp_p
     mongo = AsyncMock()
     mongo.disconnect.side_effect = RuntimeError("disconnect failed")
     postgres, storage, rate = AsyncMock(), AsyncMock(), AsyncMock()
-    monkeypatch.setattr("application.MongoDatabaseUtility", Mock(return_value=mongo))
-    monkeypatch.setattr("application.BlacklistRepository.list", AsyncMock(return_value=[]))
-    monkeypatch.setattr("application.PostgresDatabaseUtility", Mock(return_value=postgres))
-    monkeypatch.setattr("application.S3StorageUtility", Mock(return_value=storage))
-    monkeypatch.setattr("application.Redis.from_url", Mock(return_value=rate))
-    app = create_app(settings)
+    monkeypatch.setattr("app.MongoDatabaseUtility", Mock(return_value=mongo))
+    monkeypatch.setattr("app.BlacklistRepository.list", AsyncMock(return_value=[]))
+    monkeypatch.setattr("app.PostgresDatabaseUtility", Mock(return_value=postgres))
+    monkeypatch.setattr("app.S3StorageUtility", Mock(return_value=storage))
+    monkeypatch.setattr("app.Redis.from_url", Mock(return_value=rate))
+    app = Application(settings)
     with pytest.raises(RuntimeError, match="disconnect failed"):
         async with app.router.lifespan_context(app):
             assert app.state.blacklist.ready
@@ -303,7 +303,7 @@ async def test_rate_limit_exempts_probes_and_resets_after_window(tmp_path, monke
     now = 100
     monkeypatch.setattr("middlewares.access.rate_limit.time", SimpleNamespace(monotonic=lambda: now))
     limit = RateLimitDTO(requests=1, window_seconds=60)
-    app = create_app(Settings(local_directory=tmp_path), rate_limit=limit)
+    app = Application(Settings(local_directory=tmp_path), rate_limit=limit)
     headers = credentials(app)
     async with running(app) as client:
         first = await client.get("/identity", headers=headers)
@@ -323,7 +323,7 @@ async def test_rate_limit_exempts_probes_and_resets_after_window(tmp_path, monke
 
 @pytest.mark.asyncio
 async def test_brotli_negotiation_through_complete_middleware_stack(tmp_path):
-    app = create_app(Settings(local_directory=tmp_path))
+    app = Application(Settings(local_directory=tmp_path))
     payload = b"compressible text " * 512
 
     @app.get("/buffered")
@@ -370,7 +370,7 @@ async def test_brotli_negotiation_through_complete_middleware_stack(tmp_path):
 async def test_unhandled_failure_preserves_correlation_and_redacts_logs(tmp_path):
     from startup import logger
 
-    app = create_app(Settings(local_directory=tmp_path))
+    app = Application(Settings(local_directory=tmp_path))
 
     @app.get("/failure/{identifier}")
     async def fail(identifier: str):
@@ -401,8 +401,8 @@ async def test_shutdown_retries_owned_redis_clients_once(tmp_path, monkeypatch):
     for client in (cache, rate):
         client.aclose.side_effect = [RedisTimeout(), None]
     clients = {"redis://cache": cache, "redis://rate": rate}
-    monkeypatch.setattr("application.Redis.from_url", lambda url, **kw: clients[url])
-    app = create_app(
+    monkeypatch.setattr("app.Redis.from_url", lambda url, **kw: clients[url])
+    app = Application(
         Settings(local_directory=tmp_path, redis_url="redis://cache", rate_limit_url="redis://rate")
     )
     async with app.router.lifespan_context(app):
@@ -417,8 +417,8 @@ async def test_persistent_redis_close_timeout_surfaces_after_cleanup(tmp_path, m
 
     rate = AsyncMock()
     rate.aclose.side_effect = RedisTimeout()
-    monkeypatch.setattr("application.Redis.from_url", Mock(return_value=rate))
-    app = create_app(Settings(local_directory=tmp_path, rate_limit_url="redis://rate"))
+    monkeypatch.setattr("app.Redis.from_url", Mock(return_value=rate))
+    app = Application(Settings(local_directory=tmp_path, rate_limit_url="redis://rate"))
     cache_close = AsyncMock()
     monkeypatch.setattr(app.state.cache, "close", cache_close)
     with pytest.raises(RedisTimeout):

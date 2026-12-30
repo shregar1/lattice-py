@@ -8,7 +8,7 @@ from constants.layer.configuration import Configuration
 from dtos.configuration.auth.abstraction import IAuthConfigurationDTO
 from dtos.middleware.access import AccessDTO
 from dtos.middleware.field import one_of
-from utilities.pydantic import DictField, DTOField, ListField, SecretField
+from utilities.pydantic import DTOField, DictField, ListField, SecretField
 
 # Only the hash of a key is stored. Make one with: python -m scripts.agent_key
 KeyHash = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]

@@ -1,9 +1,9 @@
 from typing import Final
 
-from constants.abstraction import IConstant
+from constants.middleware.abstraction import IMiddlewareConstant
 
 
-class MiddlewareHeader(IConstant):
+class MiddlewareHeader(IMiddlewareConstant):
     TRANSACTION_URN: Final[str] = "x-transaction-urn"
     REFERENCE_URN: Final[str] = "x-reference-urn"
     REQUEST_ID: Final[str] = "x-request-id"

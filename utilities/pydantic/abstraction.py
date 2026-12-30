@@ -6,10 +6,12 @@ from pydantic import Field, ValidationError, WrapValidator
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticCustomError, PydanticKnownError
 
+from utilities.abstraction import IUtility
+
 
 # The base of every field. Written beside the type: email: str = EmailField(description="...").
 # A child keeps the rules and the checks of its parent and adds its own.
-class IField:
+class IField(IUtility):
     # What pydantic's Field takes, and: allow_empty for "", choices for the only allowed values,
     # max_items for the longest list inside a value that has no type of its own.
     # A pattern describes the whole value.

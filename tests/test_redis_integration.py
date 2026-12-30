@@ -1,14 +1,14 @@
 """Only runs against a disposable instance supplied via LATTICE_TEST_REDIS_URL."""
 
 import asyncio
+import httpx
 import os
+import pytest
+import pytest_asyncio
 import time
 from ipaddress import IPv6Address
 from uuid import uuid4
 
-import httpx
-import pytest
-import pytest_asyncio
 from redis.asyncio import Redis
 from starlette.responses import Response
 

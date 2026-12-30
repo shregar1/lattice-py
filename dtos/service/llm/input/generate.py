@@ -2,11 +2,11 @@ from typing import Any
 
 from pydantic import ConfigDict
 
-from dtos.service.llm.abstraction import ILLMServiceDTO
+from dtos.service.llm.input.abstraction import IInputLLMServiceDTO
 from utilities.pydantic import BooleanField, CountField, DictField, StringField, TextField
 
 
-class GenerateTextServiceInputDTO(ILLMServiceDTO):
+class GenerateTextServiceInputDTO(IInputLLMServiceDTO):
     model_config = ConfigDict(
         json_schema_extra={"description": "What to ask a language model, and how it should answer."}
     )

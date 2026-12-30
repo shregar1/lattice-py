@@ -5,11 +5,12 @@ from typing import Any, Final
 
 from constants.api.definition import APIS
 from dtos.simulation import CaseDTO, CaseResultDTO
+from scripts.simulation.abstraction import ISimulationScript
 from scripts.simulation.journeys.abstraction import IJourney
 from utilities.simulation.client import SimulationClient
 
 
-class SimulationRunner:
+class SimulationRunner(ISimulationScript):
     PLACEHOLDER: Final[re.Pattern[str]] = re.compile(r"\{(\w+)\}")
 
     def __init__(self, client: SimulationClient, variables: dict[str, Any] | None = None) -> None:

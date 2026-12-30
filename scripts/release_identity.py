@@ -8,6 +8,7 @@ from pathlib import Path
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from scripts.abstraction import IScript
 from utilities.request.client import route_path
 
 
@@ -21,7 +22,7 @@ def installed_digest() -> str | None:
     return digest
 
 
-class ReleaseIdentity:
+class ReleaseIdentity(IScript):
     """Snapshot at boot. The current symlink can change while a worker drains."""
 
     def __init__(self, app: ASGIApp, *, stage: str, digest: str, token: str):

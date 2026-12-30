@@ -2,13 +2,13 @@ import fnmatch
 
 from pydantic import ConfigDict
 
-from dtos.middleware.abstraction import IMiddlewareDTO
 from dtos.middleware.field import HTTPMethodField
+from dtos.middleware.rate_limit.abstraction import IRateLimitMiddlewareDTO
 from dtos.middleware.rate_limit.limit import RateLimitDTO
 from utilities.pydantic import DTOField, ListField, StringField
 
 
-class RateLimitRuleDTO(IMiddlewareDTO):
+class RateLimitRuleDTO(IRateLimitMiddlewareDTO):
     model_config = ConfigDict(
         extra="forbid", frozen=True, json_schema_extra={"description": "A limit that several APIs share."}
     )

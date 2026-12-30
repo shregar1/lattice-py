@@ -6,12 +6,13 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from constants.encoding.content_encoding import ContentEncoding
 from constants.http.header import HTTPHeader
 from constants.middleware.compression import Compression
+from middlewares.response.abstraction import IResponseMiddleware
 from utilities.compression import BrotliUtility
 
 
 # Sends larger text answers in Brotli to clients that accept it. A streamed answer is left alone,
 # so that each part of it still arrives at once.
-class CompressionMiddleware:
+class CompressionMiddleware(IResponseMiddleware):
     def __init__(self, app: ASGIApp, *args: Any, **kwargs: Any) -> None:
         self.app = app
 

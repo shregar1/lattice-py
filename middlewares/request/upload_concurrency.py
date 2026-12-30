@@ -7,12 +7,13 @@ from constants.context import Context
 from constants.exception import ExceptionKey
 from constants.http import HTTPStatus
 from constants.middleware import MiddlewareHeader
+from middlewares.request.abstraction import IRequestMiddleware
 from utilities.metrics import increment
 from utilities.request.client import route_path
 from utilities.request.response import error_response
 
 
-class UploadConcurrencyMiddleware:
+class UploadConcurrencyMiddleware(IRequestMiddleware):
     """Reserve a worker slot before FastAPI reads or spools a multipart file."""
 
     def __init__(self, app: ASGIApp, max_concurrent: int) -> None:

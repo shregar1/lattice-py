@@ -10,9 +10,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from constants.exception import ExceptionMessage
 from exceptions.http import BadGatewayException, ConflictException, ForbiddenException
 from models.document import Document
-from repositories.abstraction import IRepository
+from repositories.abstraction import ISQLRepository
+from repositories.storage_binding import StorageMismatch, require_binding
 from utilities.request.context import get_request_context
-from utilities.storage.binding import StorageMismatch, require_binding
 from utilities.storage.s3 import S3StorageUtility
 
 _READINESS = text("""
@@ -32,7 +32,7 @@ _READINESS = text("""
 """)
 
 
-class UploadRepository(IRepository):
+class UploadRepository(ISQLRepository):
     def __init__(self, *, storage: S3StorageUtility | None = None, **kwargs: Any) -> None:
         super().__init__(model=Document, **kwargs)
         self.storage = storage

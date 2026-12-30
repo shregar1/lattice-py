@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from utilities.abstraction import IUtility
+from utilities.crypto.abstraction import ICryptoUtility
 from utilities.env import first_env
 
 
@@ -20,7 +20,7 @@ def _private_key(encoded: str | None) -> ec.EllipticCurvePrivateKey:
     return serialization.load_der_private_key(base64.b64decode(encoded), password=None)
 
 
-class ECDHUtility(IUtility):
+class ECDHUtility(ICryptoUtility):
     SALT: bytes = b"lattice-ecdh-salt"
     INFO: bytes = b"lattice-ecdh"
 

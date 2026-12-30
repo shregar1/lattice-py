@@ -4,10 +4,11 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocketDisconnect
 
 from constants.middleware.websocket import WebSocketClose
+from middlewares.websocket.abstraction import IWebsocketMiddleware
 from startup import logger
 
 
-class WebSocketExceptionMiddleware:
+class WebSocketExceptionMiddleware(IWebsocketMiddleware):
     def __init__(self, app: ASGIApp, *args: Any, **kwargs: Any) -> None:
         self.app = app
 

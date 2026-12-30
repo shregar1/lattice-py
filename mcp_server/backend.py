@@ -1,16 +1,17 @@
 import time
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Mapping
 from typing import Any
 from uuid import uuid4
 
-from httpx import URL, AsyncClient, HTTPError, InvalidURL, Request, Response
+from httpx import AsyncClient, HTTPError, InvalidURL, Request, Response, URL
 from pydantic import ValidationError
 
 from constants.http import HTTPHeader, HTTPMethod
 from constants.mcp import MCP
 from dtos.mcp.grant import MCPGrantDTO
 from dtos.mcp.setting import MCPSettingDTO
+from mcp_server.abstraction import IMCPServer
 from startup import logger
 
 
@@ -23,7 +24,7 @@ class BackendUnavailable(Exception):
 
 
 # API requests carry both service keys. Each adapter handles sign-in separately.
-class Backend(ABC):
+class Backend(IMCPServer):
     def __init__(self, setting: MCPSettingDTO, client: AsyncClient | None = None) -> None:
         self.setting = setting
         self._owns_client = client is None

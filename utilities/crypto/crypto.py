@@ -1,10 +1,10 @@
 import hashlib
 import secrets
 
-from utilities.abstraction import IUtility
+from utilities.crypto.abstraction import ICryptoUtility
 
 
-class CryptoUtility(IUtility):
+class CryptoUtility(ICryptoUtility):
     def sha256(self, data: bytes | str) -> str:
         return hashlib.sha256(data.encode() if isinstance(data, str) else data).hexdigest()
 

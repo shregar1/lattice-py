@@ -1,6 +1,6 @@
 from typing import Any, Final
 
-from constants.api.abstraction import IAPIConstant
+from constants.api.definition.abstraction import IDefinitionAPIConstant
 from constants.api.message import APIMessage
 from constants.exception import ExceptionMessage
 from dtos.response.envelope import Envelope
@@ -28,7 +28,7 @@ def _response(key: str, message: str, data: dict[str, Any] | None = None) -> dic
     return response
 
 
-class APIResponses(IAPIConstant):
+class APIResponses(IDefinitionAPIConstant):
     ERRORS: Final[dict[int, dict[str, Any]]] = {
         status: _response(key, getattr(ExceptionMessage, key))
         for status, key in (

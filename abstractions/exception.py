@@ -1,7 +1,9 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
+
+from abstractions.abstraction import ILayer
 
 
-class ExceptionLayer(Exception, ABC):
+class ExceptionLayer(Exception, ILayer):
     def __init__(self, message: str, key: str, code: str, status_code: int) -> None:
         super().__init__(message)
         self.message = message

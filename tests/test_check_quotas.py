@@ -1,7 +1,7 @@
 import os
+import pytest
 from unittest.mock import AsyncMock
 
-import pytest
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 

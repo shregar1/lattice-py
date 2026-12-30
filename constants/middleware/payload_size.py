@@ -1,12 +1,12 @@
 from typing import Final
 
-from constants.abstraction import IConstant
 from constants.api.definition import APIS
+from constants.middleware.abstraction import IMiddlewareConstant
 from dtos.middleware.api import APIDTO
 from dtos.middleware.payload import PayloadSizeDTO
 
 
-class PayloadSize(IConstant):
+class PayloadSize(IMiddlewareConstant):
     KB: Final[int] = 1024
     MB: Final[int] = 1024 * KB
 

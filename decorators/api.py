@@ -13,6 +13,8 @@ if TYPE_CHECKING:
 class APIDecorator(IDecorator):
     def decorate(self, definition: "APIDTO", *, dependencies: Sequence[params.Depends] = ()) -> Callable:
         def decorator(handle: Callable) -> Callable:
+            if hasattr(handle, API_ATTRIBUTE):
+                raise ValueError("Duplicate API declaration")
             setattr(handle, API_ATTRIBUTE, (definition, tuple(dependencies)))
             return handle
 

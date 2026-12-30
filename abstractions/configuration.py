@@ -5,7 +5,11 @@ from typing import Any, ClassVar, Self
 from abstractions.abstraction import ILayer
 
 
-class ConfigurationLayer(ILayer, ABC):
+class ConfigurationLayer(ILayer):
+    """Common context shared by all configurations."""
+
+
+class StoredConfigurationLayer(ConfigurationLayer, ABC):
     _instances: ClassVar[dict[type, Any]] = {}
     _lock: ClassVar[threading.RLock] = threading.RLock()
 

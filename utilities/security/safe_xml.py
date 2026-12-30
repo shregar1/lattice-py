@@ -3,12 +3,12 @@ from xml.etree import ElementTree
 from xml.parsers import expat
 
 from exceptions.http import BadInputException
-from utilities.abstraction import IUtility
+from utilities.security.abstraction import ISecurityUtility
 
 
 # XML from outside. A document type can read files of this computer or grow without an end, so a
 # document that has one is refused before anything in it is resolved.
-class SafeXMLUtility(IUtility):
+class SafeXMLUtility(ISecurityUtility):
     MAXIMUM_BYTES = 5 * 1024 * 1024
 
     @classmethod

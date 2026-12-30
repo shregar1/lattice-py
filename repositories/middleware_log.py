@@ -2,14 +2,15 @@ import asyncio
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import URL, Engine, Table, create_engine, text
+from sqlalchemy import Engine, Table, URL, create_engine, text
 from sqlalchemy.pool import NullPool
 
 from models.middleware_log import metadata, staff_access_log, transaction_log
+from repositories.abstraction import IRepository
 from utilities.database.postgres import PostgresDatabaseUtility
 
 
-class MiddlewareLogRepository:
+class MiddlewareLogRepository(IRepository):
     def __init__(self, database: PostgresDatabaseUtility | None, directory: Path) -> None:
         self.database = database
         self.directory = directory

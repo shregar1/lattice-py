@@ -1,23 +1,23 @@
 import hashlib
+import httpx
 import os
+import pytest
 from io import BytesIO
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
-import httpx
-import pytest
 from sqlalchemy import text
 
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from constants.api.definition import APIDefinition
 from migrations import migrate
+from repositories.storage_binding import StorageMismatch, bind_storage, require_binding, storage_identity
 from repositories.upload import UploadRepository
 from scripts.bind_storage import provision
 from tests.test_database_integration import sample
 from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.hmac import DeviceHMAC
-from utilities.storage.binding import StorageMismatch, bind_storage, require_binding, storage_identity
 from utilities.storage.s3 import S3StorageUtility
 
 URL = os.environ.get("LATTICE_TEST_DATABASE_URL")
@@ -95,7 +95,7 @@ async def test_provision_checks_inventory_and_refuses_rebinding():
 @pytest.mark.asyncio
 @pytest.mark.skipif(not URL, reason="No disposable PostgreSQL configured")
 async def test_wrong_bucket_rejects_http_upload_even_without_readiness_probe(monkeypatch):
-    app = create_app(
+    app = Application(
         Settings(
             environment="production",
             bucket="other-" + uuid4().hex,

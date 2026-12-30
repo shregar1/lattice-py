@@ -5,7 +5,11 @@ from abstractions.abstraction import ILayer
 from abstractions.model import ModelLayer
 
 
-class RepositoryLayer(ILayer, ABC):
+class RepositoryLayer(ILayer):
+    """Common context shared by all repositories."""
+
+
+class SQLRepositoryLayer(RepositoryLayer, ABC):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         # Any number of models can be passed by name: order=Order becomes self.order.

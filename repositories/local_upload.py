@@ -10,10 +10,11 @@ from typing import Any
 from uuid import UUID
 
 from exceptions.http import ConflictException
+from repositories.abstraction import IRepository
 from utilities.request.context import get_request_context
 
 
-class LocalDocuments:
+class LocalDocuments(IRepository):
     """Development store. Only server-generated keys and normalized UUIDs reach disk."""
 
     def __init__(self, root: Path):

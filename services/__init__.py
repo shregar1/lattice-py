@@ -1,3 +1,3 @@
-from services.abstraction import IService
+from services.abstraction import IRequestService, IService
 
-__all__ = ["IService"]
+__all__ = ["IRequestService", "IService"]

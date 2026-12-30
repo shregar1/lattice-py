@@ -12,7 +12,7 @@ from constants.exception import ExceptionKey, ExceptionMessage
 from constants.http import HTTPHeader, HTTPMethod, HTTPStatus
 from constants.middleware.agent import AgentAccess
 from dtos.middleware.api import APIDTO
-from middlewares.abstraction import IMiddleware
+from middlewares.access.abstraction import IAccessMiddleware
 from utilities.agent_tool import AgentToolUtility
 from utilities.request.client import route_path
 from utilities.request.context import set_request_context
@@ -23,7 +23,7 @@ from utilities.websocket import refuse_websocket
 
 # The MCP server sends the agent's name, the agent's key and its own key on every call, the
 # login included. The token it gets there is marked as the agent's and is refused without them.
-class AgentAccessMiddleware(IMiddleware):
+class AgentAccessMiddleware(IAccessMiddleware):
     def __init__(
         self,
         app: Any,

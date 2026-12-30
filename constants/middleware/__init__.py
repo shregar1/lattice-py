@@ -1,3 +1,4 @@
+from constants.middleware.abstraction import IMiddlewareConstant
 from constants.middleware.cache import ConditionalCache
 from constants.middleware.exception import UnhandledException
 from constants.middleware.header import MiddlewareHeader
@@ -8,6 +9,7 @@ from constants.middleware.whitelist import Whitelist
 
 __all__ = [
     "ConditionalCache",
+    "IMiddlewareConstant",
     "MiddlewareHeader",
     "PIIRedaction",
     "PayloadSize",

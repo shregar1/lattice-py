@@ -8,13 +8,13 @@ from redis.exceptions import RedisError
 
 from exceptions.http import TooManyRequestsException
 from startup import logger
-from utilities.abstraction import IUtility
+from utilities.security.abstraction import ISecurityUtility
 
 
 # Counts guesses against the thing being guessed, such as one account, however many requests,
 # addresses or names for the same field they come in with. With Redis all processes count
 # together; without it each process counts for itself.
-class AttemptGuardUtility(IUtility):
+class AttemptGuardUtility(ISecurityUtility):
     MAXIMUM_ENTRIES = 10_000
     PREFIX = "attempt"
     # One step in Redis, so that guesses sent at the same moment are all counted.

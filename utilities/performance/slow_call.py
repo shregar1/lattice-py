@@ -3,11 +3,11 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from startup import logger
-from utilities.abstraction import IUtility
+from utilities.performance.abstraction import IPerformanceUtility
 
 
 # Logs what took longer than it should. The name is written by us and holds no values.
-class SlowCallUtility(IUtility):
+class SlowCallUtility(IPerformanceUtility):
     @staticmethod
     @contextmanager
     def watch(name: str, seconds: float = 0.5) -> Iterator[None]:

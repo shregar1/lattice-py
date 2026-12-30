@@ -1,10 +1,10 @@
 from typing import Final
 
-from constants.abstraction import IConstant
 from constants.exception.key import ExceptionKey
+from constants.middleware.abstraction import IMiddlewareConstant
 
 
-class UnhandledException(IConstant):
+class UnhandledException(IMiddlewareConstant):
     KEY: Final[str] = ExceptionKey.INTERNAL_SERVER_ERROR
     MESSAGE: Final[str] = "Something went wrong on our side. Please try again later."
 

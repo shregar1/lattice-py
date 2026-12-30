@@ -2,13 +2,13 @@ from collections.abc import Callable
 from xml.etree.ElementTree import Element
 
 from exceptions.http import UnauthorizedException
-from utilities.abstraction import IUtility
+from utilities.security.abstraction import ISecurityUtility
 from utilities.security.safe_xml import SafeXMLUtility
 
 
 # A forged SAML answer has a signed part and another part with the name of an administrator.
 # So the name is read only from the bytes that the signature covers.
-class SamlAssertionUtility(IUtility):
+class SamlAssertionUtility(ISecurityUtility):
     ASSERTION = "{urn:oasis:names:tc:SAML:2.0:assertion}Assertion"
     SUBJECT = "{urn:oasis:names:tc:SAML:2.0:assertion}Subject"
     NAME = "{urn:oasis:names:tc:SAML:2.0:assertion}NameID"

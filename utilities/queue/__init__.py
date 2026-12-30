@@ -1,5 +1,5 @@
 from utilities.queue.abstraction import IQueueUtility
-from utilities.queue.sqs import QueueConfigurationError, QueueError, SendReceipt, SQSUtility
+from utilities.queue.sqs import QueueConfigurationError, QueueError, SQSUtility, SendReceipt
 
 __all__ = [
     "IQueueUtility",

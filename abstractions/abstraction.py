@@ -55,6 +55,9 @@ class ILayer(ABC):
 
         return get_request_context("device_fingerprint")
 
+    def _log_default(self, field: str) -> Any:
+        return getattr(self, field, None)
+
     @property
     def logger(self) -> Any:
         from utilities.log_identity import log_identity
@@ -63,8 +66,7 @@ class ILayer(ABC):
         context = self.request_context
         return logger.bind(
             channel=type(self).__module__,
-            urn=get_request_context("urn", self.urn),
-            reference_id=self.reference_id,
+            urn=get_request_context("urn", self._log_default("urn")),
             reference_urn=self.reference_urn,
             idempotency_key=context.idempotency_key
             if context
@@ -72,14 +74,12 @@ class ILayer(ABC):
             device_fingerprint=context.device_fingerprint
             if context
             else log_identity("device_fingerprint", self.device_fingerprint),
-            user_id=get_request_context("user_id", self.user_id),
-            user_urn=get_request_context("user_urn", self.user_urn),
-            user_type_id=get_request_context("user_type_id"),
-            tenant_id=self.tenant_id,
-            tenant_urn=get_request_context("tenant_urn", self.tenant_urn),
-            api_name=self.api_name,
-            ip_address=self.ip_address,
-            user_agent=self.user_agent,
+            user_urn=get_request_context("user_urn", self._log_default("user_urn")),
+            user_type_code=get_request_context("user_type_code"),
+            tenant_urn=get_request_context("tenant_urn", self._log_default("tenant_urn")),
+            api_name=self._log_default("api_name"),
+            ip_address=self._log_default("ip_address"),
+            user_agent=self._log_default("user_agent"),
         )
 
     @property

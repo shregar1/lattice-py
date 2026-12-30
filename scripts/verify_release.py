@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import hashlib
+import httpx
 import math
 import os
 import secrets
@@ -12,11 +13,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-import httpx
 from dotenv import dotenv_values, load_dotenv
 from sqlalchemy import select
 
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from constants.api.definition import APIDefinition
 from constants.api.definition.metadata import DOCUMENT_METADATA
@@ -58,7 +58,7 @@ def production_app():
     # A missing setting ends here, with a list of what to fix.
     FeatureUtility(production_settings).start_or_stop()
     settings = production_settings()
-    app = create_app(settings)
+    app = Application(settings)
     digest = installed_digest()
     if digest:
         app.add_middleware(
@@ -82,7 +82,7 @@ async def storage_roundtrip(storage: S3StorageUtility) -> None:
 async def preflight(settings: Settings) -> None:
     from scripts.check_quotas import verify_quotas
 
-    app = create_app(settings)
+    app = Application(settings)
     if app.openapi_url is not None or not isinstance(app.state.storage, S3StorageUtility):
         raise RuntimeError("Unexpected production backend or exposed API schema")
     async with app.router.lifespan_context(app):
@@ -202,7 +202,7 @@ async def staging(
         raise ValueError("Use at most 80 uploads within the worker slot count and document size limit")
     admin = bearer(os.environ["STAGING_ADMIN_TOKEN"])
     user = bearer(os.environ["STAGING_USER_TOKEN"])
-    app = create_app(settings)
+    app = Application(settings)
     duration = []
     async with (
         app.router.lifespan_context(app),

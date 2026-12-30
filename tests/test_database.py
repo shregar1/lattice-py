@@ -1,9 +1,9 @@
 import asyncio
+import pytest
 from contextlib import asynccontextmanager
 from typing import Literal
 from unittest.mock import Mock
 
-import pytest
 from sqlalchemy.dialects.postgresql.asyncpg import dialect
 from sqlalchemy.schema import CreateTable
 

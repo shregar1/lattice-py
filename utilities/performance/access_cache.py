@@ -6,12 +6,12 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from utilities.abstraction import IUtility
+from utilities.performance.abstraction import IPerformanceUtility
 
 
 # Keeps answers for a short time. Who asked is always part of the key: a cache that leaves it out
 # gives one person's answer to another. Callers that want the same answer at once share one run.
-class AccessCacheUtility(IUtility):
+class AccessCacheUtility(IPerformanceUtility):
     def __init__(
         self,
         seconds: float,

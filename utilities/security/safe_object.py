@@ -1,11 +1,11 @@
 from typing import Any
 
-from utilities.abstraction import IUtility
+from utilities.security.abstraction import ISecurityUtility
 
 
 # Names that reach into the language instead of the data once an object is merged into another:
 # "__proto__" in JavaScript, "__class__" in Python.
-class SafeObjectUtility(IUtility):
+class SafeObjectUtility(ISecurityUtility):
     @staticmethod
     def is_safe(data: Any) -> bool:
         waiting = [data]

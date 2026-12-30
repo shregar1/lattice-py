@@ -21,8 +21,8 @@ from middlewares.response import (
     SecurityHeadersMiddleware,
 )
 from middlewares.validation import (
-    InjectionValidationMiddleware,
     IValidationMiddleware,
+    InjectionValidationMiddleware,
     PIIRedactionMiddleware,
     SecretLeakMiddleware,
 )

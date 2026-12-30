@@ -1,10 +1,9 @@
+import httpx
 import json
 import re
 from abc import abstractmethod
 from dataclasses import dataclass
 from typing import Any
-
-import httpx
 
 from exceptions.http import BadGatewayException
 from utilities.abstraction import IUtility

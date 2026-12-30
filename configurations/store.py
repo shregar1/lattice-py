@@ -8,6 +8,7 @@ from typing import Any
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 
+from configurations.abstraction import IConfiguration
 from constants.mongo import MongoCollection, MongoSetting
 from utilities.env import first_env
 
@@ -18,7 +19,7 @@ _REQUIRED = object()
 
 # Configs come from the "config" collection once MONGO_URL is set, and from the files until then.
 # They are read once, so a change needs a restart.
-class ConfigStore:
+class ConfigStore(IConfiguration):
     def __init__(self) -> None:
         self._lock = Lock()
         self._entries: dict[str, Any] | None = None

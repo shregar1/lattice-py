@@ -5,20 +5,22 @@ from unittest import TestCase
 from fastapi import Request
 from fastapi.testclient import TestClient
 
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from dtos.middleware.request_context import PostRequestContext, PreRequestContext
+from startup import logger
+from tests.abstraction import ITest
 from utilities.hmac import DeviceHMAC
 from utilities.log_identity import log_identity
 from utilities.request.context import get_request_context
 
 
-class SignedContextTests(TestCase):
+class SignedContextTests(ITest, TestCase):
     def setUp(self):
         folder = Path(self.enterContext(TemporaryDirectory()))
         self.device = DeviceHMAC.from_env().issue()
         self.headers = {"X-Reference-ID": "integration", "X-Device-Fingerprint": self.device}
-        self.app = create_app(Settings(local_directory=folder))
+        self.app = Application(Settings(local_directory=folder))
 
     def test_rejection_precedes_authentication(self):
         forged = self.device[:-1] + ("a" if self.device[-1] != "a" else "b")
@@ -40,9 +42,13 @@ class SignedContextTests(TestCase):
 
     def test_authenticated_context(self):
         captured = []
+        records = []
+        sink = logger.add(lambda msg: records.append(msg.record))
+        self.addCleanup(logger.remove, sink)
 
         @self.app.get("/context-check")
         async def inspect(request: Request):
+            logger.info("authenticated probe")
             captured.append(
                 (
                     request.state.pre_context,
@@ -75,3 +81,14 @@ class SignedContextTests(TestCase):
         self.assertTrue(post.user_urn)
         self.assertTrue(post.user_id)
         self.assertEqual(post.user_type_id, 2)
+        related = [r for r in records if r["extra"]["urn"] == post.urn]
+        self.assertTrue(any(r["message"].startswith("transaction ") for r in related))
+        self.assertTrue(any(r["message"] == "authenticated probe" for r in related))
+        for record in related:
+            fields = record["extra"]
+            self.assertFalse(any(name.endswith("_id") for name in fields))
+            self.assertEqual(fields["reference_urn"], "integration")
+            if record["message"].startswith(("transaction ", "authenticated probe")):
+                self.assertEqual(fields["user_type_code"], "ADMIN")
+                self.assertEqual(fields["tenant_urn"], "tenant")
+                self.assertEqual(fields["user_urn"], "subject")

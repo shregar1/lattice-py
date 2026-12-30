@@ -1,14 +1,13 @@
 import asyncio
 import base64
 import hashlib
+import httpx
 import json
+import pytest
 import time
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
-
-import httpx
-import pytest
 
 pytest.importorskip("mcp")
 pytest.importorskip("jinja2")
@@ -17,7 +16,7 @@ from mcp.server.auth.provider import AuthorizationParams, TokenError
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from redis.exceptions import RedisError
 
-from application import create_app
+from app import Application
 from configurations.auth.agent import AgentConfiguration
 from configurations.runtime import Settings
 from configurations.store import ConfigStore
@@ -299,7 +298,7 @@ async def test_external_sign_in_and_read_only_tool_over_mcp(
     calls = []
     proof = DeviceHMAC.from_env().issue()
     monkeypatch.setenv("LATTICE_DEVICE_FINGERPRINT", proof)
-    api = create_app(Settings(document_read=True, local_directory=tmp_path / "documents"))
+    api = Application(Settings(document_read=True, local_directory=tmp_path / "documents"))
     await api.state.records.record(
         urn=UUID(urn), owner="demo", **{k: v for k, v in metadata.items() if k != "urn"}
     )

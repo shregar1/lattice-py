@@ -1,10 +1,10 @@
 from typing import Final
 
-from constants.abstraction import IConstant
 from constants.http.status import HTTPStatus
+from constants.middleware.abstraction import IMiddlewareConstant
 
 
-class Compression(IConstant):
+class Compression(IMiddlewareConstant):
     # From 0 to 11. Higher is smaller but much slower, and answers are compressed on every call.
     QUALITY: Final[int] = 4
     # From 0 to 9, in the same way.

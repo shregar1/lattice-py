@@ -6,9 +6,10 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from constants.middleware.websocket import WebSocketClose, WebSocketLimit
 from dtos.middleware import RateLimitDTO
+from middlewares.websocket.abstraction import IWebsocketMiddleware
 
 
-class WebSocketMessageMiddleware:
+class WebSocketMessageMiddleware(IWebsocketMiddleware):
     def __init__(
         self,
         app: ASGIApp,

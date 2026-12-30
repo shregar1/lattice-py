@@ -127,9 +127,8 @@ class StripeGatewayUtility(IPaymentGatewayUtility):
         secret = self.webhook_secret
         if not secret or not signature_header:
             return False
-        import time
-
         import stripe
+        import time
 
         try:
             timestamps = [

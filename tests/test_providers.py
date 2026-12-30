@@ -1,8 +1,7 @@
-import sys
-from unittest.mock import AsyncMock
-
 import httpx
 import pytest
+import sys
+from unittest.mock import AsyncMock
 
 from constants.llm import LLMProvider
 from dtos.service.llm import GenerateTextServiceInputDTO

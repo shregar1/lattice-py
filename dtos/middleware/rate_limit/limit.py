@@ -1,10 +1,10 @@
 from pydantic import ConfigDict
 
-from dtos.middleware.abstraction import IMiddlewareDTO
+from dtos.middleware.rate_limit.abstraction import IRateLimitMiddlewareDTO
 from utilities.pydantic import CountField, FloatField
 
 
-class RateLimitDTO(IMiddlewareDTO):
+class RateLimitDTO(IRateLimitMiddlewareDTO):
     model_config = ConfigDict(
         extra="forbid",
         frozen=True,

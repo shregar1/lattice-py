@@ -8,10 +8,11 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from exceptions.http import ConflictException, ServiceUnavailableException
+from utilities.document.abstraction import IDocumentUtility
 from utilities.metrics import increment
 
 
-class UploadClaims:
+class UploadClaims(IDocumentUtility):
     def __init__(self, client: Redis | None = None, prefix: str = "lattice:"):
         self.client = client
         self.prefix = prefix

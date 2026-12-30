@@ -1,5 +1,5 @@
 import inspect
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Collection, Mapping, MutableMapping
 from contextvars import ContextVar
 from functools import cache
@@ -7,12 +7,12 @@ from typing import Any, NamedTuple
 
 from fastapi import params
 
-from startup import logger
+from abstractions.abstraction import ILayer
 
 
-class DependencyLayer(ABC):
+class DependencyLayer(ILayer):
     def __init__(self, key: str) -> None:
-        self.logger = logger
+        super().__init__()
         self.key = key
 
     async def __call__(self, **resolved: Any) -> Any:

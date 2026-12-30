@@ -19,7 +19,7 @@ from dtos.middleware.payload import PayloadSizeDTO
 from dtos.middleware.whitelist import WhitelistConditionDTO
 from dtos.request.abstraction import IRequestDTO
 from dtos.response.abstraction import IResponseDTO
-from utilities.pydantic import BooleanField, DictField, DTOField, IField, IntegerField, ListField, StringField
+from utilities.pydantic import BooleanField, DTOField, DictField, IField, IntegerField, ListField, StringField
 
 
 @cache

@@ -5,6 +5,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from exceptions.http import BadInputException, HTTPException
+from utilities.document.abstraction import IDocumentUtility
 from utilities.metrics import increment
 
 
@@ -13,7 +14,7 @@ class ScanUnavailable(HTTPException):
     http_status = 503
 
 
-class DocumentScanner:
+class DocumentScanner(IDocumentUtility):
     def __init__(self, socket: Path, timeout: float = 15):
         self.socket = socket
         self.timeout = timeout

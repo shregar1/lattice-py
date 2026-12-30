@@ -1,9 +1,8 @@
 """Collect the MCP suites only when the optional SDK is installed."""
 
+import pytest
 import secrets
 from importlib.util import find_spec
-
-import pytest
 
 
 @pytest.fixture(autouse=True)

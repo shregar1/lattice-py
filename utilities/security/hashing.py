@@ -1,14 +1,14 @@
+import bcrypt
 from typing import ClassVar
 
-import bcrypt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
 from exceptions.http import BadInputException
-from utilities.abstraction import IUtility
+from utilities.security.abstraction import ISecurityUtility
 
 
-class HashingUtility(IUtility):
+class HashingUtility(ISecurityUtility):
     _argon2 = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 
     # Argon2 reads all of a password, so unlike bcrypt it needs no limit to be right. The limit

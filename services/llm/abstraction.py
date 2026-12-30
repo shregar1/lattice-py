@@ -3,12 +3,12 @@ from copy import copy
 from typing import Any
 
 from dtos.service.llm import GenerateTextServiceInputDTO, GenerateTextServiceOutputDTO
-from services.abstraction import IService
+from services.abstraction import IRequestService
 from utilities.llm.abstraction import ILLMUtility
 
 
 # A client for one provider. The utility knows how to call it; a child says which utility.
-class ILLMClientService(IService):
+class ILLMClientService(IRequestService):
     def __init__(self, llm_utility: ILLMUtility, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.llm_utility = llm_utility

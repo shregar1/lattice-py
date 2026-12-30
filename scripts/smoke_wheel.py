@@ -1,9 +1,9 @@
 """After a wheel install, run with python -I scripts/smoke_wheel.py."""
 
+import migrations
 from importlib.metadata import distribution
 from pathlib import Path
 
-import migrations
 from mcp_server import sign_in
 from scripts import agent_key
 

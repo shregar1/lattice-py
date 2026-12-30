@@ -1,3 +1,3 @@
-from configurations.abstraction import IConfiguration
+from configurations.abstraction import IConfiguration, IStoredConfiguration
 
-__all__ = ["IConfiguration"]
+__all__ = ["IConfiguration", "IStoredConfiguration"]

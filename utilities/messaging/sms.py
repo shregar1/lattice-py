@@ -1,11 +1,11 @@
 from typing import Any
 
-from utilities.abstraction import IUtility
 from utilities.env import first_env
+from utilities.messaging.abstraction import IMessagingUtility
 from utilities.webhook import WebhookUtility
 
 
-class SMSUtility(IUtility):
+class SMSUtility(IMessagingUtility):
     def __init__(
         self,
         api_url: str | None = None,
@@ -15,11 +15,10 @@ class SMSUtility(IUtility):
         *args: Any,
         **kwargs: Any,
     ) -> None:
-        super().__init__(*args, **kwargs)
+        super().__init__(webhook_utility, *args, **kwargs)
         self.api_url = api_url or first_env("SMS_API_URL")
         self.api_key = api_key or first_env("SMS_API_KEY")
         self.sender = sender or first_env("SMS_FROM")
-        self.webhook_utility = webhook_utility or WebhookUtility()
 
     async def send(self, to: str, message: str) -> None:
         if not self.api_url:

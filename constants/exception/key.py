@@ -1,9 +1,9 @@
 from typing import Final
 
-from constants.abstraction import IConstant
+from constants.exception.abstraction import IExceptionConstant
 
 
-class ExceptionKey(IConstant):
+class ExceptionKey(IExceptionConstant):
     BAD_INPUT: Final[str] = "BAD_INPUT"
     NOT_FOUND: Final[str] = "NOT_FOUND"
     UNAUTHORIZED: Final[str] = "UNAUTHORIZED"

@@ -125,3 +125,60 @@ The request middleware SHALL verify exactly one X-Device-Fingerprint and retain 
 #### Scenario: Authenticated device
 - **WHEN** a verified request authenticates without an idempotency key
 - **THEN** post-validation context carries the verified identity and preserves the original correlation fields
+
+### Requirement: URN-based request logging
+Lattice SHALL omit fields ending in _id from shared request logging and preserve the authenticated tenant claim.
+
+#### Scenario: Distinct tenant and user
+- **WHEN** a signed request authenticates with a distinct tenant
+- **THEN** log urn, reference_urn, user_urn, tenant_urn and user_type_code without substituting the user for the tenant
+
+### Requirement: Inherited layer logging
+Factory, service, exception, dependency, decorator, model, repository, configuration, middleware and constant layers SHALL inherit ILayer.
+
+#### Scenario: A model is logged
+- **WHEN** a stored row has its own URN
+- **THEN** the logging context uses the request URN and preserves the row identity
+
+### Requirement: Application entry point
+Lattice SHALL construct its FastAPI application using app.Application.
+
+#### Scenario: Application initialization
+- **WHEN** production startup, local startup or a test constructs Application
+- **THEN** preserve the existing routes, lifecycle, configuration and dependency overrides
+
+### Requirement: Package boundaries and conventions
+Every Python package SHALL expose its local interface through __init__.py and define it in abstraction.py. Nested interfaces SHALL inherit their immediate parent interface.
+
+#### Scenario: Checking an import block
+- **WHEN** a Python source file is checked
+- **THEN** require direct imports followed by standard-library from imports, third-party from imports and local from imports in sorted groups separated by blank lines
+
+### Requirement: Request routing rules
+The architecture rules SHALL document the responsibility of each layer and the mandatory inbound and outbound paths.
+
+#### Scenario: Adding a use case
+- **WHEN** a developer adds an endpoint
+- **THEN** dispatch through middleware, controller validation, orchestration and services, restrict database operations to repositories using models, and return through the controller and middleware
+
+### Requirement: Enforced request boundaries
+Middleware SHALL reach repositories through services. Controllers SHALL own endpoint responses. Database statements in request processing SHALL run in repositories.
+
+#### Scenario: Processing a protected operation
+- **WHEN** a middleware policy or audit needs persisted information
+- **THEN** the middleware calls a service which accesses the repository
+
+#### Scenario: Completing an endpoint
+- **WHEN** orchestration completes
+- **THEN** the controller returns the public response without consulting storage directly
+
+### Requirement: Declared operations and agent access
+Business controllers SHALL use @api with an APIDTO. APIDefinitionDTO SHALL validate enabled operations. Agent tools SHALL require explicit permission.
+
+#### Scenario: Duplicate operation
+- **WHEN** two enabled definitions have the same operation ID or method and path
+- **THEN** application assembly fails
+
+#### Scenario: Disabled agent access
+- **WHEN** a caller requests an operation without a permitted agent action
+- **THEN** the operation is unavailable as an MCP tool

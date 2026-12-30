@@ -2,12 +2,12 @@ import re
 from typing import Any
 
 from exceptions.http import BadInputException
-from utilities.abstraction import IUtility
+from utilities.security.abstraction import ISecurityUtility
 
 
 # One GraphQL request can hold the same operation a thousand times under different names, and
 # a limit for each request sees one. Call it before the request is run.
-class GraphQLLimitUtility(IUtility):
+class GraphQLLimitUtility(ISecurityUtility):
     MAXIMUM_TEXT = 20_000
     MAXIMUM_ALIASES = 10
     MAXIMUM_FIELDS = 200

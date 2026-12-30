@@ -1,9 +1,9 @@
 from typing import Final
 
-from constants.abstraction import IConstant
+from constants.middleware.abstraction import IMiddlewareConstant
 
 
-class PIIRedaction(IConstant):
+class PIIRedaction(IMiddlewareConstant):
     REPLACEMENT: Final[str] = "[REDACTED_PII]"
 
     @property

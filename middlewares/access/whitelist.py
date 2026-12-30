@@ -11,14 +11,14 @@ from constants.http import HTTPHeader, HTTPMethod, HTTPStatus
 from constants.middleware.whitelist import Whitelist
 from dtos.middleware.api import APIDTO
 from dtos.middleware.whitelist import WhitelistConditionDTO, WhitelistRuleDTO
-from middlewares.abstraction import IMiddleware
+from middlewares.access.abstraction import IAccessMiddleware
 from utilities.request.client import client_ip, device_id, route_path
 from utilities.request.response import error_response
 from utilities.websocket import refuse_websocket
 
 
 # Add it so that it runs after JWTAuthenticationMiddleware, which finds the user and tenant.
-class WhitelistMiddleware(IMiddleware):
+class WhitelistMiddleware(IAccessMiddleware):
     def __init__(
         self,
         app: Any,

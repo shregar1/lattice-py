@@ -1,12 +1,11 @@
 import html
 import ipaddress
 import re
+import ulid
 import uuid
 from datetime import datetime
 from decimal import Decimal, DecimalException
 from typing import Any
-
-import ulid
 
 from exceptions.http import BadInputException
 from utilities.abstraction import IUtility

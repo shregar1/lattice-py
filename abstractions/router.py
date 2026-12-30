@@ -1,5 +1,5 @@
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import Any, TYPE_CHECKING
 
 from fastapi import APIRouter, Depends, Response, params
 from fastapi.security import HTTPBearer

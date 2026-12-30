@@ -9,14 +9,14 @@ from constants.context import Context
 from constants.exception import ExceptionKey, ExceptionMessage
 from constants.http import HTTPStatus
 from constants.middleware.blacklist import BlacklistType
-from middlewares.abstraction import IMiddleware
+from middlewares.access.abstraction import IAccessMiddleware
 from utilities.request.client import client_ip, device_id, route_path
 from utilities.request.response import error_response
 from utilities.security.blacklist import BlacklistUtility
 from utilities.websocket import refuse_websocket
 
 
-class BlacklistMiddleware(IMiddleware):
+class BlacklistMiddleware(IAccessMiddleware):
     def __init__(
         self, app: Any, blacklist: BlacklistUtility, types: Sequence[str], *args: Any, **kwargs: Any
     ) -> None:

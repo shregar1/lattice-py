@@ -2,15 +2,15 @@
 
 import asyncio
 import hashlib
+import httpx
 import os
+import pytest
 import secrets
 from uuid import uuid4
 
-import httpx
-import pytest
 from sqlalchemy import delete, select
 
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from constants.api.definition import APIDefinition
 from migrations import migrate
@@ -34,7 +34,7 @@ async def test_concurrent_uploads_commit_one_document(keyed):
         bucket="test",
     )
     storage = Storage()
-    app = create_app(settings, storage=storage)
+    app = Application(settings, storage=storage)
     urn = uuid4()
     token = app.state.jwt.create_access_token("owner", user_type_code="ADMIN")
     url = APIDefinition.DOCUMENT_UPLOAD.url.format(urn=urn)
@@ -86,7 +86,7 @@ async def test_real_commit_with_missing_acknowledgement_preserves_object(monkeyp
     assert URL
     storage = Storage()
     storage.bucket = "disposable"
-    app = create_app(Settings(database_url=URL), storage=storage)
+    app = Application(Settings(database_url=URL), storage=storage)
     repo = app.state.records
     db = repo.postgres_database
     attempt = repo.attempt

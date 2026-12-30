@@ -2,10 +2,10 @@ from uuid import UUID
 
 from fastapi import UploadFile
 
-from dtos.request.abstraction import IRequestDTO
+from dtos.request.document.abstraction import IDocumentRequestDTO
 
 
-class UploadDocumentRequestDTO(IRequestDTO):
+class UploadDocumentRequestDTO(IDocumentRequestDTO):
     urn: UUID
     file: UploadFile
 

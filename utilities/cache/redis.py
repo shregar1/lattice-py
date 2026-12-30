@@ -8,7 +8,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from redis.exceptions import TimeoutError as RedisTimeout
 
-from utilities.abstraction import IUtility
+from utilities.cache.abstraction import ICacheUtility
 from utilities.env import first_env
 
 
@@ -21,7 +21,7 @@ async def close_redis(client: Redis) -> None:
         await client.aclose()
 
 
-class RedisUtility(IUtility):
+class RedisUtility(ICacheUtility):
     MAX_FALLBACK_ENTRIES: int = 512
 
     def __init__(

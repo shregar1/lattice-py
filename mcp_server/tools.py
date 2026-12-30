@@ -19,6 +19,7 @@ from dtos.mcp.grant import MCPGrantDTO
 from dtos.mcp.tool import MCPDTO
 from dtos.middleware.api import APIDTO
 from dtos.response.document.upload import UploadDocumentResponseDTO
+from mcp_server.abstraction import IMCPServer
 from mcp_server.backend import Backend, BackendUnavailable
 from utilities.agent_tool import AgentToolUtility
 
@@ -28,7 +29,7 @@ class ToolError(Exception):
 
 
 # The tools of one agent, made from the API definitions. A person gets those their user type may use.
-class ToolCatalog:
+class ToolCatalog(IMCPServer):
     USER_TYPES = tuple(value for name, value in vars(UserType).items() if name.isupper())
 
     def __init__(

@@ -14,7 +14,7 @@ migrate:
 test:
 	$(PYTHON) -m pytest -q
 
-lint:
+lint: check-imports
 	$(PYTHON) -m ruff check .
 
 format-check:
@@ -26,7 +26,14 @@ simulate:
 check: lint format-check test simulate
 
 .PHONY: adversarial
-adversarial:
+adversarial: check-imports
 	$(PYTHON) -m pytest -q -rs
 	$(PYTHON) -m scripts.simulation --strict
 	$(PYTHON) -m pytest -q tests/adversarial_uploads.py
+
+.PHONY: check-imports sort-imports
+check-imports:
+	$(PYTHON) scripts/check_imports.py
+
+sort-imports:
+	$(PYTHON) scripts/check_imports.py --fix

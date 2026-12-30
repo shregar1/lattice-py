@@ -1,5 +1,7 @@
 # Lattice (Python)
 
+[Engineering rules, request flow and repository structure](docs/rules.md)
+
 Lattice is a FastAPI backend with an admin document upload API. It runs locally with files and uses PostgreSQL and a private S3-compatible bucket in production.
 
 ## Request headers
@@ -32,9 +34,14 @@ Set `LATTICE_DEVICE_FINGERPRINT` for the MCP client and mount a separately issue
 credential at `/run/secrets/lattice_device_fingerprint` for Prometheus.
 
 `request.state.request_context` starts as `PreRequestContext`. After authentication,
-`PostRequestContext` adds trusted user fields. IDs unavailable to service accounts
-can be null. Both DTOs and logs use worker-specific `hmac-…` digests for the device
-ID and optional retry key. These digests cannot be used as device credentials.
+`PostRequestContext` adds trusted user fields. Logs use `urn`, `reference_urn`,
+`user_urn`, `user_type_code` and `tenant_urn`. Fields ending in `_id` stay
+out of log bindings.
+Lattice keeps the original `tenant_urn` claim separate from `user_urn`
+and takes `user_type_code` from the verified role claim.
+Service accounts can have null IDs. Both DTOs and logs use worker-specific
+`hmac-…` digests for the device ID and optional retry key.
+These digests cannot be used as device credentials.
 Use the transaction URN for tracing. Keep secrets out of reference IDs.
 
 Only `Idempotency-Key` is recognized for retries. This optional header accepts
@@ -63,7 +70,7 @@ make simulate
 make run
 ```
 
-Configure your browser to send `X-Reference-ID` and the issued `X-Device-Fingerprint` on loopback requests for both the docs and the schema. Open [the development API docs](http://127.0.0.1:8000/docs). `main:app` loads `.env` and builds the server with `application.create_app()`. The `lattice-api` command also runs it. With no service URLs or bucket configured, the development app writes a UUID-named `.bin` object and a `.json` metadata record under `LOCAL_DOCUMENT_DIR`. Signing keys left empty in development are random for each app instance.
+Configure your browser to send `X-Reference-ID` and the issued `X-Device-Fingerprint` on loopback requests for both the docs and the schema. Open [the development API docs](http://127.0.0.1:8000/docs). `main:app` loads `.env` and builds the server with `app.Application()`. The `lattice-api` command also runs it. With no service URLs or bucket configured, the development app writes a UUID-named `.bin` object and a `.json` metadata record under `LOCAL_DOCUMENT_DIR`. Signing keys left empty in development are random for each app instance.
 
 `make simulate` runs the API in memory with a temporary directory, its own signing keys and no remote services. It verifies missing credentials, a successful upload and a duplicate. The installed command is `lattice-simulate --strict`. Strict mode fails on errors, an empty suite or a missing API journey.
 
@@ -126,7 +133,7 @@ Successful admin reads of document metadata, including MCP reads, require a comm
 
 A request passes through the controller, orchestrator, service, repository and model. See [UploadController](controllers/api/v1/upload.py), [UploadOrchestrator](orchestrator/api/v1/upload.py) and [UploadService](services/upload.py) for a working example. Register a new class in `constants/layer/` and the corresponding factory. Register each API definition, controller and simulation journey together.
 
-FastAPI resolves constructor dependencies per request. Use `app.dependency_overrides` for async test providers or pass `storage=` and `records=` to `create_app(Settings(...))`. The application lifespan closes its own clients. Callers own injected resources.
+FastAPI resolves constructor dependencies per request. Use `app.dependency_overrides` for async test providers or pass `storage=` and `records=` to `Application(Settings(...))`. The application lifespan closes its own clients. Callers own injected resources.
 
 A model with `__tablename__` gets a SQLAlchemy `__table__` from its fields. For example
 

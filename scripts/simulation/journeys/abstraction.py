@@ -1,9 +1,10 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 
 from dtos.simulation import CaseDTO
+from scripts.simulation.abstraction import ISimulationScript
 
 
-class IJourney(ABC):
+class IJourney(ISimulationScript):
     @property
     @abstractmethod
     def name(self) -> str:

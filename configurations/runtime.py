@@ -3,11 +3,12 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from configurations.abstraction import IConfiguration
 from utilities.env import first_env
 
 
 @dataclass(frozen=True)
-class Settings:
+class Settings(IConfiguration):
     environment: str = "development"
     title: str = "lattice-py"
     jwt_secret: str = field(default="", repr=False)

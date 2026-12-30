@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Hashable, Mapping
 from typing import Any, Generic, TypeVar
 
-from utilities.abstraction import IUtility
+from utilities.performance.abstraction import IPerformanceUtility
 
 Key = TypeVar("Key", bound=Hashable)
 Value = TypeVar("Value")
@@ -10,7 +10,7 @@ Value = TypeVar("Value")
 
 # Turns one query for each row into one query for all of them. Keys asked for at the same moment
 # are fetched together. Make a new one for each request: it remembers what it fetched.
-class BatchLoaderUtility(IUtility, Generic[Key, Value]):
+class BatchLoaderUtility(IPerformanceUtility, Generic[Key, Value]):
     MAXIMUM_KEYS = 500
 
     # fetch gets the keys and gives what it found, by key.

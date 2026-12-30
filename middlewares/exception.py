@@ -4,11 +4,12 @@ from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from constants.middleware import MiddlewareHeader, UnhandledException
+from middlewares.abstraction import IMiddleware
 from startup import logger
 from utilities.request.response import error_response
 
 
-class ExceptionMiddleware:
+class ExceptionMiddleware(IMiddleware):
     def __init__(self, app: ASGIApp, *args: Any, **kwargs: Any) -> None:
         self.app = app
 

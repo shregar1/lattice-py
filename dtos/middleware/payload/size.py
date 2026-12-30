@@ -2,13 +2,13 @@ from typing import Annotated, Self
 
 from pydantic import ConfigDict, Field, model_validator
 
-from dtos.middleware.abstraction import IMiddlewareDTO
+from dtos.middleware.payload.abstraction import IPayloadMiddlewareDTO
 from utilities.pydantic import CountField
 
 Limit = Annotated[int | None, Field(ge=0, strict=True)]
 
 
-class PayloadSizeDTO(IMiddlewareDTO):
+class PayloadSizeDTO(IPayloadMiddlewareDTO):
     model_config = ConfigDict(
         extra="forbid",
         frozen=True,

@@ -1,8 +1,7 @@
+import httpx
 import json
 import time
 from typing import Any
-
-import httpx
 
 from utilities.abstraction import IUtility
 from utilities.security.hmac import HMACUtility

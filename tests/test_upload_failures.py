@@ -1,14 +1,14 @@
 import asyncio
+import pytest
 from io import BytesIO
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
-import pytest
 from fastapi import UploadFile
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import DBAPIError
 
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from dtos.request.document.upload import UploadDocumentRequestDTO
 from exceptions.http import ConflictException
@@ -99,7 +99,7 @@ async def test_lost_commit_acknowledgement_keeps_blob_for_reconciliation(request
 def test_failure_does_not_return_provider_details(tmp_path):
     storage, records = AsyncMock(), AsyncMock()
     storage.upload_bytes.side_effect = OSError("private storage details")
-    app = create_app(Settings(local_directory=tmp_path), storage=storage, records=records)
+    app = Application(Settings(local_directory=tmp_path), storage=storage, records=records)
     token = app.state.jwt.create_access_token("admin", user_type_code="ADMIN")
     with TestClient(
         app, headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"}

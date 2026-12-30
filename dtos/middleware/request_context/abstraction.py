@@ -1,14 +1,15 @@
 from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from constants.request_headers import REFERENCE_PATTERN
+from dtos.middleware.abstraction import IMiddlewareDTO
 
 Masked = Annotated[str, Field(pattern=r"^hmac-[0-9a-f]{32}$")]
 
 
-class RequestContext(BaseModel):
+class RequestContext(IMiddlewareDTO):
     """Safe correlation fields. Credentials and raw retry keys stay outside this DTO."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True, hide_input_in_errors=True)
@@ -19,6 +20,10 @@ class RequestContext(BaseModel):
     reference_urn: str
     idempotency_key: Masked | None = None
     device_fingerprint: Masked
+
+    @property
+    def entity(self) -> str:
+        return type(self).__name__
 
     @model_validator(mode="after")
     def matching_identifiers(self) -> Self:

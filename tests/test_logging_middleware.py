@@ -1,15 +1,15 @@
+import httpx
 import os
+import pytest
 import sqlite3
 from contextlib import closing
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
-import httpx
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from constants.api.definition import APIDefinition
 from constants.api.definition.metadata import DOCUMENT_METADATA
@@ -25,7 +25,7 @@ from utilities.hmac import DeviceHMAC
 
 @pytest.fixture
 def document(tmp_path):
-    app = create_app(Settings(local_directory=tmp_path, document_read=True))
+    app = Application(Settings(local_directory=tmp_path, document_read=True))
     urn = str(uuid4())
     token = app.state.jwt.create_access_token("owner", user_type_code="ADMIN", tenant_urn="tenant")
     with TestClient(
@@ -109,7 +109,7 @@ def test_audit_failure_withholds_private_response(document, tmp_path):
 
 
 def test_local_shutdown_flushes_transactions(tmp_path):
-    app = create_app(Settings(local_directory=tmp_path, metrics_token="m" * 40))
+    app = Application(Settings(local_directory=tmp_path, metrics_token="m" * 40))
     with TestClient(
         app, headers={"X-Device-Fingerprint": DeviceHMAC.from_env().issue(), "X-Reference-ID": "test"}
     ) as client:
@@ -134,7 +134,7 @@ def test_local_shutdown_flushes_transactions(tmp_path):
 async def test_postgres_middleware_persistence(tmp_path):
     from repositories.local_upload import LocalDocuments
 
-    app = create_app(
+    app = Application(
         Settings(
             local_directory=tmp_path, document_read=True, database_url=os.environ["LATTICE_TEST_DATABASE_URL"]
         ),

@@ -1,10 +1,10 @@
 from typing import Final
 
-from constants.abstraction import IConstant
+from constants.middleware.abstraction import IMiddlewareConstant
 from dtos.middleware.rate_limit import RateLimitDTO
 
 
-class WebSocketLimit(IConstant):
+class WebSocketLimit(IMiddlewareConstant):
     MAX_MESSAGE_BYTES: Final[int] = 1024 * 1024
     # Messages one connection may send.
     MESSAGES: Final[RateLimitDTO] = RateLimitDTO(requests=60, window_seconds=10)
@@ -20,7 +20,7 @@ class WebSocketLimit(IConstant):
         return "WebSocketLimit"
 
 
-class WebSocketClose(IConstant):
+class WebSocketClose(IMiddlewareConstant):
     POLICY_VIOLATION: Final[int] = 1008
     MESSAGE_TOO_BIG: Final[int] = 1009
     INTERNAL_ERROR: Final[int] = 1011

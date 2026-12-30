@@ -1,16 +1,15 @@
+import jwt
 import time
 from typing import Any
 from uuid import uuid4
 
-import jwt
-
 from constants.context import Context
-from utilities.abstraction import IUtility
 from utilities.env import first_env
 from utilities.request.context import get_request_context
+from utilities.security.abstraction import ISecurityUtility
 
 
-class JWTUtility(IUtility):
+class JWTUtility(ISecurityUtility):
     ACCESS: str = "access"
     REFRESH: str = "refresh"
     # Tokens are signed with a shared secret, so only these fit.

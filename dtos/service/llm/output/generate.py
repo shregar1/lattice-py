@@ -2,11 +2,11 @@ from typing import Any
 
 from pydantic import ConfigDict
 
-from dtos.service.llm.abstraction import ILLMServiceDTO
+from dtos.service.llm.output.abstraction import IOutputLLMServiceDTO
 from utilities.pydantic import CountField, JSONField, StringField, TextField
 
 
-class GenerateTextServiceOutputDTO(ILLMServiceDTO):
+class GenerateTextServiceOutputDTO(IOutputLLMServiceDTO):
     model_config = ConfigDict(json_schema_extra={"description": "What the language model answered."})
 
     text: str = TextField(description="Answer as the model wrote it")

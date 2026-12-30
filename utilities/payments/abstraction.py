@@ -1,7 +1,6 @@
+import httpx
 from abc import abstractmethod
 from typing import Any, TypedDict
-
-import httpx
 
 from utilities.abstraction import IUtility
 

@@ -1,16 +1,21 @@
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from typing import Any, ClassVar, Self
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import MetaData, Table
 
+from abstractions.abstraction import ILayer
 from abstractions.column import column_for, constraints_for
 
 # Every table the models describe. A migration tool can read it.
 metadata = MetaData()
 
 
-class ModelLayer(BaseModel, ABC):
+class ModelLayer(BaseModel, ILayer):
+    def _log_default(self, field: str) -> None:
+        # A database row is never the caller, even when it has URN or tenant fields.
+        return None
+
     model_config = ConfigDict(from_attributes=True, extra="forbid", validate_assignment=True)
 
     __tablename__: ClassVar[str] = ""

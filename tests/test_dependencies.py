@@ -1,11 +1,11 @@
+import httpx
+import pytest
 from typing import Annotated
 from unittest.mock import AsyncMock
 
-import httpx
-import pytest
 from fastapi import APIRouter, Depends, FastAPI, Request
 
-from application import create_app
+from app import Application
 from configurations.runtime import Settings
 from constants.layer.orchestrator import Orchestrator
 from constants.layer.service import Service
@@ -85,7 +85,7 @@ async def test_controller_constructor_resolves_nested_overrides_once_per_request
 
 @pytest.mark.asyncio
 async def test_redis_dependency_is_shared_across_requests_and_closed_by_lifespan(tmp_path, monkeypatch):
-    app = create_app(Settings(local_directory=tmp_path))
+    app = Application(Settings(local_directory=tmp_path))
     token = app.state.jwt.create_access_token("user", user_type_code="ADMIN")
     close = AsyncMock(wraps=app.state.cache.close)
     monkeypatch.setattr(app.state.cache, "close", close)

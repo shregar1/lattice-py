@@ -10,6 +10,7 @@ from constants.exception import ExceptionKey, ExceptionMessage
 from constants.http import HTTPMethod, HTTPStatus
 from constants.middleware import PayloadSize
 from dtos.middleware import APIDTO, PayloadSizeDTO
+from middlewares.request.abstraction import IRequestMiddleware
 from utilities.env import EnvUtility
 from utilities.request.client import route_path
 from utilities.request.response import error_response
@@ -144,7 +145,7 @@ class MultipartCounter(BodyCounter):
             raise PayloadRejected.too_small("Each file", self.limits.min_file_bytes)
 
 
-class PayloadSizeMiddleware:
+class PayloadSizeMiddleware(IRequestMiddleware):
     BODY_METHODS: frozenset[str] = frozenset({HTTPMethod.POST, HTTPMethod.PUT, HTTPMethod.PATCH})
 
     def __init__(

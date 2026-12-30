@@ -1,11 +1,11 @@
 from collections.abc import Iterable
 
-from utilities.abstraction import IUtility
+from utilities.security.abstraction import ISecurityUtility
 
 
 # A proxy and the app must agree on where a request ends. When its headers can be read in two
 # ways, part of it could be taken for the start of somebody else's request.
-class RequestFramingUtility(IUtility):
+class RequestFramingUtility(ISecurityUtility):
     # What is wrong with the headers of an HTTP/1 request, or None.
     @staticmethod
     def problem(headers: Iterable[tuple[bytes, bytes]]) -> str | None:

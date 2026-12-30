@@ -1,10 +1,10 @@
 import hashlib
 import hmac
 
-from utilities.abstraction import IUtility
+from utilities.security.abstraction import ISecurityUtility
 
 
-class HMACUtility(IUtility):
+class HMACUtility(ISecurityUtility):
     def generate(self, key: bytes | str, data: bytes | str, algorithm: str = "sha256") -> str:
         k = key.encode() if isinstance(key, str) else key
         d = data.encode() if isinstance(data, str) else data

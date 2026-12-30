@@ -1,5 +1,5 @@
-from configurations.abstraction import IConfiguration
+from configurations.abstraction import IStoredConfiguration
 
 
-class INotificationConfiguration(IConfiguration):
+class INotificationConfiguration(IStoredConfiguration):
     pass

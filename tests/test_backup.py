@@ -1,7 +1,9 @@
 import hashlib
 import io
 import json
+import migrations
 import os
+import pytest
 import re
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -9,17 +11,15 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
-import pytest
 from sqlalchemy import make_url, text
 
-import migrations
 from migrations import migrate
+from repositories.storage_binding import StorageMismatch, bind_storage, require_binding
 from repositories.upload import UploadRepository
 from scripts import backup
 from scripts.reconcile_uploads import reconcile
 from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.database.target import postgres_url
-from utilities.storage.binding import StorageMismatch, bind_storage, require_binding
 
 
 class FakeS3:

@@ -52,6 +52,7 @@ class SQSUtility(IQueueUtility):
                 return self._client
             try:
                 import boto3
+
                 from botocore.config import Config
             except ImportError as exc:
                 raise QueueConfigurationError("SQS requires boto3") from exc

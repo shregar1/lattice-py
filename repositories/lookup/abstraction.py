@@ -1,5 +1,5 @@
-from repositories.abstraction import IRepository
+from repositories.abstraction import ISQLRepository
 
 
-class ILookupRepository(IRepository):
+class ILookupRepository(ISQLRepository):
     pass

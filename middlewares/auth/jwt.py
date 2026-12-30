@@ -1,8 +1,8 @@
 import fnmatch
+import jwt
 from collections.abc import Sequence
 from typing import Any
 
-import jwt
 from pydantic import ValidationError
 from starlette.requests import HTTPConnection
 from starlette.types import Message, Receive, Scope, Send
@@ -13,7 +13,7 @@ from constants.http import HTTPMethod, HTTPStatus
 from constants.middleware.websocket import WebSocketLimit
 from dtos.middleware.api import APIDTO
 from dtos.middleware.request_context import PostRequestContext
-from middlewares.abstraction import IMiddleware
+from middlewares.auth.abstraction import IAuthMiddleware
 from startup import logger
 from utilities.request.client import route_path
 from utilities.request.context import set_request_context
@@ -22,7 +22,7 @@ from utilities.security.jwt import JWTUtility
 from utilities.websocket import refuse_websocket
 
 
-class JWTAuthenticationMiddleware(IMiddleware):
+class JWTAuthenticationMiddleware(IAuthMiddleware):
     def __init__(
         self,
         app: Any,
@@ -68,7 +68,7 @@ class JWTAuthenticationMiddleware(IMiddleware):
         if post is None:
             return await call_next(request)
         with logger.contextualize(
-            user_id=post.user_id, user_urn=post.user_urn, user_type_id=post.user_type_id
+            user_urn=post.user_urn, user_type_code=post.user_type_code, tenant_urn=post.tenant_urn
         ):
             return await call_next(request)
 

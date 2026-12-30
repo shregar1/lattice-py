@@ -17,7 +17,7 @@ from constants.exception import ExceptionKey
 from constants.http import HTTPMethod, HTTPStatus
 from constants.middleware import MiddlewareHeader, RateLimit
 from dtos.middleware.rate_limit import RateLimitDTO, RateLimitRuleDTO
-from middlewares.abstraction import IMiddleware
+from middlewares.access.abstraction import IAccessMiddleware
 from utilities.env import first_env
 from utilities.metrics import increment
 from utilities.request.client import client_ip, route_path
@@ -90,7 +90,7 @@ async def probe_shared_quota(first: Redis, second: Redis, prefix: str) -> None:
             raise RuntimeError("Redis did not enforce shared quota across clients")
 
 
-class RateLimitMiddleware(IMiddleware):
+class RateLimitMiddleware(IAccessMiddleware):
     def __init__(
         self,
         app: Any,

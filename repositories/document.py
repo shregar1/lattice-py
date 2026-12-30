@@ -1,12 +1,12 @@
 from abc import ABC
 from typing import Any, ClassVar
 
-from abstractions.abstraction import ILayer
+from repositories.abstraction import IRepository
 from utilities.database.mongo import MongoDatabaseUtility
 
 
 # For a collection in MongoDB. IRepository is for a table.
-class IDocumentRepository(ILayer, ABC):
+class IDocumentRepository(IRepository, ABC):
     COLLECTION: ClassVar[str]
 
     def __init__(self, mongo_database: MongoDatabaseUtility | None = None, *args: Any, **kwargs: Any) -> None:

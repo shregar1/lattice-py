@@ -4,11 +4,11 @@ from typing import Any, ClassVar, Literal, Self
 
 from pydantic import ConfigDict, IPvAnyNetwork, model_validator
 
-from dtos.middleware.abstraction import IMiddlewareDTO
+from dtos.middleware.whitelist.abstraction import IWhitelistMiddlewareDTO
 from utilities.pydantic import ListField, StringField
 
 
-class WhitelistConditionDTO(IMiddlewareDTO):
+class WhitelistConditionDTO(IWhitelistMiddlewareDTO):
     model_config = ConfigDict(
         extra="forbid",
         frozen=True,

@@ -19,7 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.sql import visitors
 
-from abstractions.repository import RepositoryLayer
+from abstractions.repository import RepositoryLayer, SQLRepositoryLayer
 from constants.exception import ExceptionMessage
 from constants.layer.utility import Utility
 from dependencies.utility import UtilityDependency
@@ -34,6 +34,10 @@ _POSTGRES = Depends(UtilityDependency(key=Utility.POSTGRES_DATABASE))
 
 # For a table in Postgres. Pass the table's own model as model, and any others it joins by name.
 class IRepository(RepositoryLayer):
+    """Common interface for repositories."""
+
+
+class ISQLRepository(SQLRepositoryLayer, IRepository):
     def __init__(
         self,
         model: type[IModel],

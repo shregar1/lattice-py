@@ -1,7 +1,7 @@
 import os
+import pytest
 from uuid import uuid4
 
-import pytest
 from sqlalchemy import text
 
 from migrations import migrate

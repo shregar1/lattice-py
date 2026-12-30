@@ -3,10 +3,11 @@ import secrets
 from unittest import TestCase
 from unittest.mock import patch
 
-from utilities.hmac import KEY_ENV, DeviceHMAC
+from tests.abstraction import ITest
+from utilities.hmac import DeviceHMAC, KEY_ENV
 
 
-class DeviceHMACTests(TestCase):
+class DeviceHMACTests(ITest, TestCase):
     def test_signed_device_is_bound_to_issuer_and_identifier(self):
         signer = DeviceHMAC(secrets.token_bytes(32))
         token = signer.issue()

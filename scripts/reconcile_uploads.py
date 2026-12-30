@@ -7,11 +7,11 @@ from contextlib import AsyncExitStack
 
 from dotenv import load_dotenv
 
+from repositories.storage_binding import require_binding
 from repositories.upload import UploadRepository
 from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.database.target import postgres_url
 from utilities.metrics import increment
-from utilities.storage.binding import require_binding
 from utilities.storage.s3 import S3StorageUtility
 
 

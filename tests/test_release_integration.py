@@ -1,20 +1,20 @@
 """Exercise the operator commands against a local ASGI deployment with a fake bucket."""
 
+import httpx
 import os
+import pytest
 import secrets
 from io import BytesIO
 from types import SimpleNamespace
 from uuid import uuid4
 
-import httpx
-import pytest
 from sqlalchemy import delete, select
 
 from configurations.runtime import Settings
 from migrations import migrate
 from models.document import Document
+from repositories.storage_binding import bind_storage
 from scripts import verify_release
-from utilities.storage.binding import bind_storage
 from utilities.storage.s3 import S3StorageUtility
 
 

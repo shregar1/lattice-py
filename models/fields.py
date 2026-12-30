@@ -1,6 +1,6 @@
 from typing import Any, ClassVar
 
-from sqlalchemy import REAL, BigInteger, LargeBinary, Numeric, SmallInteger, Text
+from sqlalchemy import BigInteger, LargeBinary, Numeric, REAL, SmallInteger, Text
 from sqlalchemy.types import TypeEngine
 
 from abstractions.column import ColumnOptions

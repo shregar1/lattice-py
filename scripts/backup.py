@@ -13,12 +13,13 @@ from tempfile import NamedTemporaryFile, TemporaryFile
 from typing import Any, BinaryIO
 
 from dotenv import load_dotenv
-from sqlalchemy import make_url, text
+from sqlalchemy import make_url
 
 from migrations import checksums, migrate
+from repositories.backup import BackupRepository
+from repositories.storage_binding import bind_storage, storage_identity
 from utilities.database.postgres import PostgresDatabaseUtility
 from utilities.database.target import postgres_target, postgres_url
-from utilities.storage.binding import bind_storage, require_binding, storage_identity
 from utilities.storage.s3 import S3StorageUtility
 
 BLOCK = 1024 * 1024
@@ -31,15 +32,6 @@ TABLES = (
     "staff_access_log",
     *SCHEMA_ONLY,
 )
-HISTORY = "SELECT version, checksum FROM public.lattice_migrations ORDER BY version"
-MISSING = text("""
-    SELECT name FROM unnest(CAST(:names AS text[])) AS name
-    WHERE to_regclass('public.' || quote_ident(name)) IS NULL
-""")
-OBJECTS = text("""
-    SELECT storage_key AS key, size_bytes AS size, content_type, sha256 AS committed_sha256
-    FROM public.document ORDER BY storage_key COLLATE "C"
-""")
 
 
 def digest(stream: BinaryIO, destination: BinaryIO | None = None) -> tuple[int, str]:
@@ -105,20 +97,9 @@ async def create(root: Path, url: str, bucket: str, client: Any, *, endpoint_url
         raise ValueError("Use a new, empty backup directory")
     (root / "objects").mkdir(mode=0o700)
     database = PostgresDatabaseUtility(url)
+    repository = BackupRepository(database)
     try:
-        async with database.transaction() as connection:
-            await connection.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-            await require_binding(database, bucket, endpoint_url)
-            # TABLES describes this release's schema. A database migrated by a newer
-            # release has tables this dump would leave out while still recording them.
-            history = [tuple(row) for row in await connection.exec_driver_sql(HISTORY)]
-            if history != list(checksums().items()):
-                raise ValueError(
-                    "Database migrations differ from this release. Use the backup tool that migrated it"
-                )
-            snapshot, created = (
-                await connection.exec_driver_sql("SELECT pg_export_snapshot(), transaction_timestamp()")
-            ).one()
+        async with repository.snapshot(bucket, endpoint_url) as (snapshot, created, history):
             with (root / "database.dump").open("xb") as archive:
                 await _pg(
                     url,
@@ -145,7 +126,7 @@ async def create(root: Path, url: str, bucket: str, client: Any, *, endpoint_url
             }
             with (root / "manifest.jsonl").open("x", encoding="utf-8") as manifest:
                 manifest.write(json.dumps(header) + "\n")
-                async with connection.stream(OBJECTS) as rows:
+                async with repository.objects() as rows:
                     async for row in rows.mappings().yield_per(100):
                         key = row["key"]
                         actual, checksum = await asyncio.to_thread(
@@ -270,20 +251,9 @@ async def restore(root: Path, url: str, bucket: str, client: Any, *, endpoint_ur
             "Backup migrations differ from this release. Restore with the release that created it"
         )
     database = PostgresDatabaseUtility(url)
+    repository = BackupRepository(database)
     try:
-        occupied = await database.fetch_one(
-            text("""
-            SELECT 1 FROM pg_namespace n
-            WHERE left(n.nspname, 3) <> 'pg_' AND n.nspname <> 'information_schema'
-              AND (n.nspname <> 'public'
-                   OR EXISTS (SELECT FROM pg_class WHERE relnamespace = n.oid)
-                   OR EXISTS (SELECT FROM pg_proc WHERE pronamespace = n.oid)
-                   OR EXISTS (SELECT FROM pg_type WHERE typnamespace = n.oid))
-            LIMIT 1
-        """)
-        )
-        if occupied:
-            raise ValueError("Recovery database must be empty")
+        await repository.require_empty()
         await asyncio.to_thread(_require_empty_bucket, client, bucket)
         entries = _entries(root)
         next(entries)
@@ -291,21 +261,10 @@ async def restore(root: Path, url: str, bucket: str, client: Any, *, endpoint_ur
             await asyncio.to_thread(_recover_object, client, bucket, root, item)
         await _restore_database(root / "database.dump", url)
         await migrate(database)
-        # The archive carries its own migration history, so migrate() cannot
-        # recreate a table that history records but the dump left out.
-        if await database.fetch(MISSING.bindparams(names=list(TABLES))):
-            raise ValueError("Backup omits tables recorded in its migration history")
-        async with database.transaction() as connection:
-            if (
-                await connection.exec_driver_sql("""
-                SELECT EXISTS (SELECT FROM public.upload_attempt)
-                    OR EXISTS (SELECT FROM public.lattice_storage)
-            """)
-            ).scalar_one():
-                raise ValueError("Unexpected source reservations or storage binding in recovery database")
+        async with repository.restored(TABLES):
             entries = _entries(root)
             next(entries)
-            async with connection.stream(OBJECTS) as rows:
+            async with repository.objects() as rows:
                 async for row in rows.mappings().yield_per(100):
                     expected = next(entries, {})
                     if any(expected.get(k) != value for k, value in row.items()):

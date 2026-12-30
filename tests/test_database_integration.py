@@ -1,16 +1,16 @@
 """Set LATTICE_TEST_DATABASE_URL to a disposable PostgreSQL database. Never uses DATABASE_URL."""
 
 import asyncio
+import migrations
 import os
+import pytest
+import pytest_asyncio
 from datetime import UTC, datetime
 from uuid import uuid4
 
-import pytest
-import pytest_asyncio
 from sqlalchemy import delete, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
-import migrations
 from exceptions.http import ForbiddenException
 from models.document import Document
 from repositories.upload import UploadRepository
