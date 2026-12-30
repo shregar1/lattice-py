@@ -46,6 +46,7 @@ class SimulationClient:
         query: Mapping[str, Any] | None = None,
         headers: Mapping[str, str] | None = None,
         body: Any = None,
+        files: dict[str, tuple[str, bytes, str]] | None = None,
     ) -> Response:
         return self._sockets.portal.call(
             self._send,
@@ -54,6 +55,7 @@ class SimulationClient:
             query,
             self._headers(api, headers or {}),
             body,
+            files,
         )
 
     def websocket(
@@ -78,13 +80,14 @@ class SimulationClient:
         query: Mapping[str, Any] | None,
         headers: dict[str, str],
         body: Any,
+        files: dict[str, tuple[str, bytes, str]] | None,
     ) -> Response:
         response = await self._http.request(
             method=method,
             url=url,
             params=query,
             headers=headers,
-            json=body,
+            **({"files": files, "data": body} if files else {"json": body}),
         )
         # One caller's login cookie must not sign in the next one.
         self._http.cookies.clear()

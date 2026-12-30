@@ -1,6 +1,6 @@
 import re
 from enum import Enum
-from typing import Any, ClassVar, Dict, FrozenSet, List, Optional, Self, Tuple
+from typing import Any, ClassVar, Self
 
 from pydantic import Field, ValidationError, WrapValidator
 from pydantic.fields import FieldInfo
@@ -13,9 +13,9 @@ class IField:
     # What pydantic's Field takes, and: allow_empty for "", choices for the only allowed values,
     # max_items for the longest list inside a value that has no type of its own.
     # A pattern describes the whole value.
-    RULES: ClassVar[Dict[str, Any]] = {}
+    RULES: ClassVar[dict[str, Any]] = {}
     # The rules checked here. Every other one goes to pydantic.
-    CHECKED: ClassVar[FrozenSet[str]] = frozenset(
+    CHECKED: ClassVar[frozenset[str]] = frozenset(
         {"allow_empty", "choices", "pattern", "min_length", "max_length", "max_items"}
         | {"ge", "gt", "le", "lt", "multiple_of"}
     )
@@ -24,7 +24,7 @@ class IField:
     # How the docs name the length of this type: maxLength, maxItems.
     LENGTH_NAME: ClassVar[str] = "Length"
     # The rule, the error pydantic gives for it, and its name in the docs.
-    RANGES: ClassVar[Tuple[Tuple[str, str, str], ...]] = (
+    RANGES: ClassVar[tuple[tuple[str, str, str], ...]] = (
         ("ge", "greater_than_equal", "minimum"),
         ("gt", "greater_than", "exclusiveMinimum"),
         ("le", "less_than_equal", "maximum"),
@@ -32,8 +32,8 @@ class IField:
         ("multiple_of", "multiple_of", "multipleOf"),
     )
 
-    rules: Dict[str, Any]
-    choices: Optional[List[Any]]
+    rules: dict[str, Any]
+    choices: list[Any] | None
 
     def __new__(cls, default: Any = ..., **options: Any) -> Any:
         return cls.create(options).field(default)
@@ -52,7 +52,7 @@ class IField:
         return Field(**options) if "default_factory" in options else Field(default, **options)
 
     @classmethod
-    def create(cls, options: Dict[str, Any]) -> Self:
+    def create(cls, options: dict[str, Any]) -> Self:
         self = super().__new__(cls)
         self.rules = cls.merge(options)
         choices = self.rules.get("choices")
@@ -61,8 +61,8 @@ class IField:
 
     # An option given as None drops the rule: MoneyField(ge=None).
     @classmethod
-    def merge(cls, options: Dict[str, Any]) -> Dict[str, Any]:
-        merged: Dict[str, Any] = {}
+    def merge(cls, options: dict[str, Any]) -> dict[str, Any]:
+        merged: dict[str, Any] = {}
         for source in (
             *(vars(parent).get("RULES", {}) for parent in reversed(cls.__mro__)),
             options,
@@ -170,7 +170,7 @@ class IField:
         return value
 
     # The limits are checked here and not by pydantic, so the docs need them as well.
-    def documented(self) -> Dict[str, Any]:
+    def documented(self) -> dict[str, Any]:
         names = {rule: name for rule, _, name in self.RANGES}
         names |= {"min_length": f"min{self.LENGTH_NAME}", "max_length": f"max{self.LENGTH_NAME}"}
         names |= {"pattern": "pattern"}
@@ -179,7 +179,7 @@ class IField:
 
     # An Enum, a constants class, or a list of values.
     @staticmethod
-    def values(choices: Any) -> List[Any]:
+    def values(choices: Any) -> list[Any]:
         if not isinstance(choices, type):
             found = list(choices)
         elif issubclass(choices, Enum):

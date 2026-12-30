@@ -1,0 +1,74 @@
+rule_files:
+  - lattice.rules.yml
+evaluation_interval: 1m
+tests:
+  - name: Missing probe fires and a completed check clears it
+    interval: 1m
+    input_series:
+      - series: 'up{job="lattice-api",instance="api-1"}'
+        values: '1+0x4'
+      - series: 'lattice_readiness_last_check_timestamp_seconds{job="lattice-api",instance="api-1"}'
+        values: '0 0 0 0 240'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: LatticeReadinessProbeMissing
+        exp_alerts:
+          - exp_labels: {job: lattice-api, instance: api-1, severity: critical}
+            exp_annotations:
+              summary: No completed readiness checks on api-1
+              description: Check the external probe schedule, mount prefix, network path and readiness timeouts.
+      - eval_time: 4m
+        alertname: LatticeReadinessProbeMissing
+        exp_alerts: []
+
+  - name: A failed backup clears when it succeeds and missing reconciliation is detected
+    interval: 1m
+    input_series:
+      - series: 'up{job="lattice-jobs",instance="ops-1"}'
+        values: '1+0x7'
+      - series: 'lattice_timer_success{job="lattice-jobs",instance="ops-1",timer="backup"}'
+        values: '0 0 1+0x5'
+      - series: 'lattice_timer_last_completion_timestamp_seconds{job="lattice-jobs",instance="ops-1",timer="backup"}'
+        values: '0 0 120+0x5'
+      - series: 'lattice_timer_success{job="lattice-jobs",instance="ops-1",timer="reconcile"}'
+        values: '_ _ _ _ _ _ _ 1'
+      - series: 'lattice_timer_last_completion_timestamp_seconds{job="lattice-jobs",instance="ops-1",timer="reconcile"}'
+        values: '_ _ _ _ _ _ _ 420'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LatticeTimerFailed
+        exp_alerts:
+          - exp_labels: {job: lattice-jobs, instance: ops-1, timer: backup, severity: critical}
+            exp_annotations:
+              summary: Lattice backup failed on ops-1
+              description: Inspect the service journal and resolve the failed job before rerunning it.
+      - eval_time: 2m
+        alertname: LatticeTimerFailed
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: LatticeTimerMetricsUnavailable
+        exp_alerts:
+          - exp_labels: {job: lattice-jobs, instance: ops-1, severity: critical}
+            exp_annotations:
+              summary: Scheduled job metrics missing
+              description: Verify Node Exporter and both timer state files. Check systemd journals for reporting errors.
+      - eval_time: 7m
+        alertname: LatticeTimerMetricsUnavailable
+        exp_alerts: []
+
+  - name: A successful but overdue job still alerts
+    interval: 1m
+    input_series:
+      - series: 'lattice_timer_last_completion_timestamp_seconds{job="lattice-jobs",instance="ops-1",timer="reconcile"}'
+        values: '0+0x1561'
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: LatticeTimerOverdue
+        exp_alerts: []
+      - eval_time: 26h1m
+        alertname: LatticeTimerOverdue
+        exp_alerts:
+          - exp_labels: {job: lattice-jobs, instance: ops-1, timer: reconcile, severity: critical}
+            exp_annotations:
+              summary: Lattice reconcile overdue on ops-1
+              description: Check the daily timer schedule and investigate stopped or stalled services.

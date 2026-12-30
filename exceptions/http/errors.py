@@ -55,6 +55,11 @@ class TooManyRequestsException(HTTPException):
     http_status = HTTPStatus.TOO_MANY_REQUESTS
 
 
+class ServiceUnavailableException(HTTPException):
+    key = ExceptionKey.SERVICE_UNAVAILABLE
+    http_status = HTTPStatus.SERVICE_UNAVAILABLE
+
+
 class BadGatewayException(HTTPException):
     key = ExceptionKey.BAD_GATEWAY
     http_status = HTTPStatus.BAD_GATEWAY

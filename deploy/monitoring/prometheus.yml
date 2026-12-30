@@ -1,0 +1,25 @@
+# Merge these sections into your Prometheus config. Point each target at one worker.
+rule_files:
+  - lattice.rules.yml
+
+scrape_configs:
+  - job_name: lattice-api
+    scrape_interval: 15s
+    scrape_timeout: 5s
+    scheme: https
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials_file: /run/secrets/lattice_metrics_token
+    static_configs:
+      - targets:
+          - api-1.internal.example:8443
+          - api-2.internal.example:8443
+
+  # Node Exporter targets on hosts running both daily systemd timers.
+  - job_name: lattice-jobs
+    scrape_interval: 1m
+    scheme: https
+    static_configs:
+      - targets:
+          - jobs-1.internal.example:9100

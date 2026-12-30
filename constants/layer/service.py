@@ -5,6 +5,7 @@ from constants.layer.abstraction import ILayerConstant
 
 class Service(ILayerConstant):
     # Add each service here. The value is the name itself.
+    UPLOAD: Final[str] = "UPLOAD"
     ANTHROPIC_CLIENT_SERVICE: Final[str] = "ANTHROPIC_CLIENT_SERVICE"
     HEROGPU_CLIENT_SERVICE: Final[str] = "HEROGPU_CLIENT_SERVICE"
     OPENAI_CLIENT_SERVICE: Final[str] = "OPENAI_CLIENT_SERVICE"

@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, ClassVar
 
 from constants.request_list import RequestList
 from utilities.pydantic.abstraction import IField
@@ -6,7 +6,7 @@ from utilities.pydantic.abstraction import IField
 
 class ListField(IField):
     # Only for what a caller sends: output() has no limit.
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "List of items",
         "max_length": RequestList.MAX_ITEMS,
         "max_items": RequestList.MAX_ITEMS,

@@ -1,15 +1,26 @@
-.PHONY: install run test lint
+.PHONY: install run test lint format-check simulate check migrate
 
 PYTHON ?= .venv/bin/python
 
 install:
-	$(PYTHON) -m pip install -e ".[dev]"
+	uv sync --locked --all-extras
 
 run:
 	$(PYTHON) main.py
 
+migrate:
+	$(PYTHON) -m migrations
+
 test:
-	$(PYTHON) -m pytest
+	$(PYTHON) -m pytest -q
 
 lint:
 	$(PYTHON) -m ruff check .
+
+format-check:
+	$(PYTHON) -m ruff format --check .
+
+simulate:
+	$(PYTHON) -m scripts.simulation --strict
+
+check: lint format-check test simulate

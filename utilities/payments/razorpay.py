@@ -48,20 +48,26 @@ class RazorpayGatewayUtility(IPaymentGatewayUtility):
             },
         )
         body = result.get("body", {}) if isinstance(result.get("body"), dict) else {}
-        if not result.get("ok"):
-            return {**result, "provider": self.provider}
+        if (
+            not result["ok"]
+            or not self._matches_order(body, amount, currency)
+            or body.get("receipt") != receipt
+        ):
+            return self._failure(result)
         return {
             "ok": True,
             "status_code": result.get("status_code"),
             "provider": self.provider,
-            "order_id": body.get("id"),
-            "amount": body.get("amount", amount),
-            "currency": (body.get("currency") or currency).upper(),
+            "order_id": body["id"],
+            "amount": body["amount"],
+            "currency": body["currency"].upper(),
             "key_id": key_id,
             "raw": body,
         }
 
-    async def recover_order(self, *, reference, amount, currency, **kwargs):
+    async def recover_order(
+        self, *, reference: str, amount: int, currency: str, **kwargs: Any
+    ) -> dict[str, Any]:
         result = await self._get_json(
             f"{self.RAZORPAY_API_BASE}/orders?" + urlencode({"receipt": reference, "count": 2}),
             auth=(
@@ -70,33 +76,39 @@ class RazorpayGatewayUtility(IPaymentGatewayUtility):
             ),
         )
         body = result.get("body", {})
-        matches = (
-            [item for item in body.get("items", []) if item.get("receipt") == reference]
-            if isinstance(body, dict)
-            else []
-        )
-        if not result.get("ok") or len(matches) != 1:
-            return {"ok": False}
+        items = body.get("items") if isinstance(body, dict) else None
+        if (
+            not result["ok"]
+            or not isinstance(items, list)
+            or not all(isinstance(item, dict) for item in items)
+        ):
+            return self._failure(result)
+        matches = [item for item in items if item.get("receipt") == reference]
+        if len(matches) != 1 or not self._matches_order(matches[0], amount, currency):
+            return self._failure(result)
         order = matches[0]
         return {
             "ok": True,
-            "order_id": order.get("id"),
-            "amount": order.get("amount"),
-            "currency": order.get("currency"),
+            "order_id": order["id"],
+            "amount": order["amount"],
+            "currency": order["currency"].upper(),
             "key_id": self.key_id,
             "raw": order,
         }
 
-    async def retrieve_payment(self, payment_id):
+    async def retrieve_payment(self, payment_id: str) -> dict[str, Any]:
         from urllib.parse import quote
 
-        return await self._get_json(
+        result = await self._get_json(
             f"{self.RAZORPAY_API_BASE}/payments/{quote(payment_id, safe='')}",
             auth=(
                 self.key_id,
                 self.key_secret,
             ),
         )
+        if result["ok"] and (not payment_id or result["body"].get("id") != payment_id):
+            return self._failure(result)
+        return dict(result)
 
     def verify_payment_signature(self, order_id: str, payment_id: str, signature: str) -> bool:
         key_secret = self.key_secret
@@ -118,7 +130,7 @@ class RazorpayGatewayUtility(IPaymentGatewayUtility):
                 hashlib.sha256,
             ).hexdigest()
             return hmac.compare_digest(expected, signature)
-        except Exception:
+        except (TypeError, ValueError, AttributeError):
             return False
 
     @property

@@ -1,8 +1,7 @@
-from inspect import getmembers
 from typing import Final
 
 from constants.abstraction import IConstant
-from constants.api.definition import APIDefinition
+from constants.api.definition import APIS as DEFINITIONS
 from dtos.middleware.api import APIDTO
 from dtos.middleware.whitelist import WhitelistRuleDTO
 
@@ -10,9 +9,7 @@ from dtos.middleware.whitelist import WhitelistRuleDTO
 class Whitelist(IConstant):
     # Every API in APIDefinition that has a whitelist.
     APIS: Final[tuple[APIDTO, ...]] = tuple(
-        definition
-        for _, definition in getmembers(APIDefinition)
-        if isinstance(definition, APIDTO) and definition.whitelist is not None
+        definition for definition in DEFINITIONS if definition.whitelist is not None
     )
 
     # Rules for groups of APIs. The caller has to pass every rule that matches,

@@ -1,14 +1,22 @@
 from datetime import UTC, datetime
-from typing import ClassVar, Self
+from typing import Any, ClassVar, Self
 
 from pydantic import model_validator
 
 from dtos.abstraction import IDTO
+from utilities.security.safe_object import SafeObjectUtility
 
 
 class IRequestDTO(IDTO):
     # Pairs of fields where the second may not be below the first, such as a start and an end.
     ORDER: ClassVar[tuple[tuple[str, str], ...]] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_names(cls, data: Any) -> Any:
+        if not SafeObjectUtility.is_safe(data):
+            raise ValueError("A field name is not accepted")
+        return data
 
     @model_validator(mode="after")
     def validate_order(self) -> Self:

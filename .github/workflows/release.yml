@@ -1,0 +1,90 @@
+name: Promote verified API
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        description: Select the rollout or restore a host's previous release
+        required: true
+        options: [staging, promote, rollback-staging, rollback-production, mcp-staging, mcp-production]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lattice-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && !startsWith(inputs.action, 'rollback-')
+    uses: ./.github/workflows/checks.yml
+
+  staging:
+    if: inputs.action == 'staging' || inputs.action == 'promote'
+    needs: verify
+    environment: staging
+    runs-on: [self-hosted, linux, lattice-staging]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: lattice-wheel
+          path: ${{ runner.temp }}/candidate
+      - run: python3 deploy/release.py staging "$RUNNER_TEMP/candidate" --digest "$RELEASE_DIGEST"
+        env:
+          RELEASE_DIGEST: ${{ needs.verify.outputs.digest }}
+
+  production:
+    if: inputs.action == 'promote'
+    needs: [verify, staging]
+    environment: production
+    runs-on: [self-hosted, linux, lattice-production]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: lattice-wheel
+          path: ${{ runner.temp }}/candidate
+      - run: python3 deploy/release.py production "$RUNNER_TEMP/candidate" --digest "$RELEASE_DIGEST"
+        env:
+          RELEASE_DIGEST: ${{ needs.verify.outputs.digest }}
+
+  mcp:
+    if: startsWith(inputs.action, 'mcp-')
+    needs: verify
+    environment: ${{ inputs.action == 'mcp-production' && 'production' || 'staging' }}
+    runs-on: ${{ inputs.action == 'mcp-production' && 'lattice-mcp-production' || 'lattice-mcp-staging' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: lattice-wheel
+          path: ${{ runner.temp }}/candidate
+      - run: python3 deploy/release.py mcp "$RUNNER_TEMP/candidate" --digest "$RELEASE_DIGEST" --stage "$STAGE"
+        env:
+          RELEASE_DIGEST: ${{ needs.verify.outputs.digest }}
+          STAGE: ${{ inputs.action == 'mcp-production' && 'production' || 'staging' }}
+
+  rollback:
+    if: github.ref == 'refs/heads/main' && startsWith(inputs.action, 'rollback-')
+    environment: ${{ inputs.action == 'rollback-production' && 'production' || 'staging' }}
+    runs-on: ${{ inputs.action == 'rollback-production' && 'lattice-production' || 'lattice-staging' }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: python3 deploy/release.py rollback --stage "$STAGE"
+        env:
+          STAGE: ${{ inputs.action == 'rollback-production' && 'production' || 'staging' }}

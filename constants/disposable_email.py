@@ -1,10 +1,10 @@
-from typing import Final, FrozenSet
+from typing import Final
 
 from constants.abstraction import IConstant
 
 
 class DisposableEmail(IConstant):
-    DOMAINS: Final[FrozenSet[str]] = frozenset(
+    DOMAINS: Final[frozenset[str]] = frozenset(
         {
             "0-mail.com",
             "0-mailer.dynv6.net",

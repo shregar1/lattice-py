@@ -1,0 +1,17 @@
+[Unit]
+Description=Create and verify a Lattice document snapshot
+
+[Service]
+Type=oneshot
+User=lattice-backup
+StateDirectory=lattice-metrics/backup
+StateDirectoryMode=0755
+ExecStopPost=/srv/lattice/current/bin/python -I -m scripts.timer_metrics backup
+EnvironmentFile=/etc/lattice/backup.env
+ExecStart=/bin/sh -ec 'target="/var/backups/lattice/$(date -u +%%Y%%m%%dT%%H%%M%%SZ)"; /srv/lattice/current/bin/python -I -m scripts.backup create "$target"; /srv/lattice/current/bin/python -I -m scripts.backup verify "$target"'
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/backups/lattice
+NoNewPrivileges=true
+UMask=0077

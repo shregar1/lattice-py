@@ -1,10 +1,13 @@
-from dtos.request.document.abstraction import IDocumentRequestDTO
+from uuid import UUID
+
+from fastapi import UploadFile
+
+from dtos.request.abstraction import IRequestDTO
 
 
-class UploadDocumentRequestDTO(IDocumentRequestDTO):
-    file_name: str
-    content_type: str
-    data: bytes
+class UploadDocumentRequestDTO(IRequestDTO):
+    urn: UUID
+    file: UploadFile
 
     @property
     def entity(self) -> str:

@@ -1,8 +1,10 @@
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, Response, params
+from fastapi import APIRouter, Depends, Response, params
+from fastapi.security import HTTPBearer
 from fastapi.utils import is_body_allowed_for_status_code
+from starlette.requests import HTTPConnection
 
 if TYPE_CHECKING:
     from dtos.middleware import APIDTO
@@ -17,6 +19,21 @@ def add_api(
     definition: "APIDTO",
     dependencies: Sequence[params.Depends],
 ) -> None:
+    from constants.api.agent_action import AgentAction
+    from exceptions.http.errors import ForbiddenException, UnauthorizedException
+
+    async def require_role(connection: HTTPConnection) -> None:
+        claims = getattr(connection.state, "claims", None)
+        if not claims:
+            raise UnauthorizedException("Sign in to continue")
+        if claims.get("user_type_code") not in definition.user_types:
+            raise ForbiddenException("Access forbidden")
+
+    if definition.agent_access.action != AgentAction.LOGIN:
+        dependencies = [Depends(require_role), *dependencies]
+        if definition.method != "WEBSOCKET":
+            dependencies.append(Depends(HTTPBearer(auto_error=False)))
+
     path = definition.url.removeprefix(router.prefix)
     if definition.method == "WEBSOCKET":
         router.add_api_websocket_route(path, endpoint, name, dependencies=dependencies)

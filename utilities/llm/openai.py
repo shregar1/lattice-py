@@ -46,16 +46,18 @@ class OpenAILLMUtility(ILLMUtility):
         if self.temperature is not None:
             body["temperature"] = self.temperature
         data = await self._post(self._url(), self._headers(), body)
-        choice = (data.get("choices") or [{}])[0]
-        text = (choice.get("message") or {}).get("content")
-        if not text:
-            raise LLMException(f"{self.provider} returned no text")
+        choices = self._objects(data.get("choices"))
+        if not choices:
+            raise LLMException(f"{self.provider} returned no choices")
+        choice = choices[0]
+        text = self._object(choice.get("message")).get("content")
         if json_output and choice.get("finish_reason") == "length":
             raise LLMException(f"{self.provider} ran out of tokens before finishing the JSON")
-        usage = data.get("usage") or {}
-        return LLMResponse(
+        usage = self._object(data.get("usage", {}))
+        return self._response(
             text=text,
-            provider=self.provider,
+            json_output=json_output,
+            schema=schema,
             model=data.get("model") or self.model,
             input_tokens=usage.get("prompt_tokens"),
             output_tokens=usage.get("completion_tokens"),

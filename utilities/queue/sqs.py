@@ -1,12 +1,25 @@
 import asyncio
 import json
-from typing import Any
+from threading import Lock
+from typing import Any, Literal, TypedDict
 
-import boto3
-from botocore.config import Config
-
+from exceptions.http import BadGatewayException
 from utilities.env import first_env
 from utilities.queue.abstraction import IQueueUtility
+
+
+class QueueError(BadGatewayException):
+    key = "QUEUE_FAILED"
+
+
+class QueueConfigurationError(QueueError):
+    key = "QUEUE_NOT_CONFIGURED"
+
+
+class SendReceipt(TypedDict):
+    message_id: str
+    md5_of_body: str | None
+    status: Literal["SUCCESS"]
 
 
 class SQSUtility(IQueueUtility):
@@ -26,39 +39,85 @@ class SQSUtility(IQueueUtility):
         self.aws_access_key_id = aws_access_key_id
         self.aws_secret_access_key = aws_secret_access_key
         self.endpoint_url = endpoint_url or first_env("AWS_ENDPOINT_URL")
-        self._client = None
+        self._client: Any = None
+        self._client_lock = Lock()
 
     @property
     def is_configured(self) -> bool:
-        return bool(self.queue_url and str(self.queue_url).strip())
+        return bool(self.queue_url and self.queue_url.strip())
 
-    def _get_client(self):
-        if self._client is None:
+    def _get_client(self) -> Any:
+        with self._client_lock:
+            if self._client is not None:
+                return self._client
+            try:
+                import boto3
+                from botocore.config import Config
+            except ImportError as exc:
+                raise QueueConfigurationError("SQS requires boto3") from exc
             client_kwargs: dict[str, Any] = {
                 "service_name": "sqs",
                 "region_name": self.region_name,
                 "config": Config(retries={"max_attempts": 3, "mode": "standard"}),
             }
+            if bool(self.aws_access_key_id) != bool(self.aws_secret_access_key):
+                raise QueueConfigurationError("Supply both AWS keys or neither")
             if self.aws_access_key_id and self.aws_secret_access_key:
                 client_kwargs["aws_access_key_id"] = self.aws_access_key_id
                 client_kwargs["aws_secret_access_key"] = self.aws_secret_access_key
             if self.endpoint_url:
                 client_kwargs["endpoint_url"] = self.endpoint_url
             self._client = boto3.client(**client_kwargs)
-        return self._client
+            return self._client
 
-    def _send_sync(
+    async def close(self) -> None:
+        def _close() -> None:
+            with self._client_lock:
+                client, self._client = self._client, None
+            if client is not None:
+                client.close()
+
+        await asyncio.to_thread(_close)
+
+    async def _call(
         self,
-        queue_url: str,
-        body: str,
+        operation: Literal["send_message", "receive_message", "delete_message"],
+        queue_url: str | None,
+        **params: Any,
+    ) -> dict[str, Any]:
+        target = queue_url or self.queue_url
+        if not target or not target.strip():
+            raise QueueConfigurationError("Set SQS_QUEUE_URL or pass queue_url")
+
+        def _request() -> dict[str, Any]:
+            method = getattr(self._get_client(), operation)
+            return method(QueueUrl=target, **params)
+
+        try:
+            response = await asyncio.to_thread(_request)
+        except QueueError:
+            raise
+        except Exception as exc:
+            raise QueueError(f"SQS {operation} failed") from exc
+        if not isinstance(response, dict) or "Error" in response:
+            raise QueueError(f"Unexpected SQS {operation} response")
+        metadata = response.get("ResponseMetadata", {})
+        if not isinstance(metadata, dict) or metadata.get("HTTPStatusCode", 200) != 200:
+            raise QueueError(f"SQS {operation} was not acknowledged")
+        return response
+
+    async def send_message(
+        self,
+        message_body: str | dict[str, Any] | list[Any],
+        queue_url: str | None = None,
         message_attributes: dict[str, Any] | None = None,
         message_group_id: str | None = None,
         message_deduplication_id: str | None = None,
-    ) -> dict[str, Any]:
-        client = self._get_client()
+    ) -> SendReceipt:
         params: dict[str, Any] = {
-            "QueueUrl": queue_url,
-            "MessageBody": body,
+            "MessageBody": message_body
+            if isinstance(message_body, str)
+            else json.dumps(message_body, default=str)
         }
         if message_attributes:
             params["MessageAttributes"] = message_attributes
@@ -66,70 +125,15 @@ class SQSUtility(IQueueUtility):
             params["MessageGroupId"] = message_group_id
         if message_deduplication_id:
             params["MessageDeduplicationId"] = message_deduplication_id
-
-        return client.send_message(**params)
-
-    def _receive_sync(
-        self,
-        queue_url: str,
-        max_number_of_messages: int = 10,
-        wait_time_seconds: int = 20,
-        visibility_timeout: int | None = None,
-    ) -> list[dict[str, Any]]:
-        client = self._get_client()
-        params: dict[str, Any] = {
-            "QueueUrl": queue_url,
-            "MaxNumberOfMessages": max_number_of_messages,
-            "WaitTimeSeconds": wait_time_seconds,
-            "AttributeNames": ["All"],
-            "MessageAttributeNames": ["All"],
+        response = await self._call("send_message", queue_url, **params)
+        message_id = response.get("MessageId")
+        if not isinstance(message_id, str) or not message_id.strip():
+            raise QueueError("SQS returned no message ID")
+        return {
+            "message_id": message_id,
+            "md5_of_body": response.get("MD5OfMessageBody"),
+            "status": "SUCCESS",
         }
-        if visibility_timeout is not None:
-            params["VisibilityTimeout"] = visibility_timeout
-        res = client.receive_message(**params)
-        return res.get("Messages", [])
-
-    def _delete_sync(self, queue_url: str, receipt_handle: str) -> dict[str, Any]:
-        client = self._get_client()
-        return client.delete_message(QueueUrl=queue_url, ReceiptHandle=receipt_handle)
-
-    async def send_message(
-        self,
-        message_body: str | dict[str, Any],
-        queue_url: str | None = None,
-        message_attributes: dict[str, Any] | None = None,
-        message_group_id: str | None = None,
-        message_deduplication_id: str | None = None,
-    ) -> dict[str, Any] | None:
-        target_url = queue_url or self.queue_url
-        if not target_url:
-            self.logger.debug("SQS queue URL is not configured. Skipping SQS send.")
-            return None
-
-        if isinstance(message_body, (dict, list)):
-            body_str = json.dumps(message_body, default=str)
-        else:
-            body_str = str(message_body)
-
-        try:
-            response = await asyncio.to_thread(
-                self._send_sync,
-                target_url,
-                body_str,
-                message_attributes,
-                message_group_id,
-                message_deduplication_id,
-            )
-            msg_id = response.get("MessageId")
-            self.logger.info(f"Message sent to SQS queue {target_url} with MessageId {msg_id}")
-            return {
-                "message_id": msg_id,
-                "md5_of_body": response.get("MD5OfMessageBody"),
-                "status": "SUCCESS",
-            }
-        except Exception as exc:
-            self.logger.error(f"Failed to send message to SQS queue {target_url}: {exc}")
-            return None
 
     async def receive_messages(
         self,
@@ -138,39 +142,28 @@ class SQSUtility(IQueueUtility):
         wait_time_seconds: int = 20,
         visibility_timeout: int | None = None,
     ) -> list[dict[str, Any]]:
-        target_url = queue_url or self.queue_url
-        if not target_url:
-            self.logger.debug("SQS queue URL is not configured. Skipping SQS receive.")
-            return []
-
-        try:
-            messages = await asyncio.to_thread(
-                self._receive_sync,
-                target_url,
-                max_number_of_messages,
-                wait_time_seconds,
-                visibility_timeout,
-            )
-            return messages
-        except Exception as exc:
-            self.logger.error(f"Failed to receive messages from SQS queue {target_url}: {exc}")
-            return []
+        """Return [] only for a successful empty poll. Configuration and transport errors raise QueueError."""
+        params: dict[str, Any] = {
+            "MaxNumberOfMessages": max_number_of_messages,
+            "WaitTimeSeconds": wait_time_seconds,
+            "AttributeNames": ["All"],
+            "MessageAttributeNames": ["All"],
+        }
+        if visibility_timeout is not None:
+            params["VisibilityTimeout"] = visibility_timeout
+        response = await self._call("receive_message", queue_url, **params)
+        messages = response.get("Messages", [])
+        if not isinstance(messages, list) or not all(isinstance(item, dict) for item in messages):
+            raise QueueError("Unexpected SQS message list")
+        return messages
 
     async def delete_message(
         self,
         receipt_handle: str,
         queue_url: str | None = None,
     ) -> bool:
-        target_url = queue_url or self.queue_url
-        if not target_url:
-            return False
-
-        try:
-            await asyncio.to_thread(self._delete_sync, target_url, receipt_handle)
-            return True
-        except Exception as exc:
-            self.logger.error(f"Failed to delete message from SQS queue {target_url}: {exc}")
-            return False
+        await self._call("delete_message", queue_url, ReceiptHandle=receipt_handle)
+        return True
 
     @property
     def entity(self) -> str:

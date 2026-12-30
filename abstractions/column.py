@@ -1,4 +1,5 @@
 import types
+from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal
 from enum import Enum
@@ -15,6 +16,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Double,
+    ForeignKey,
     LargeBinary,
     Numeric,
     String,
@@ -43,6 +45,12 @@ COLUMN_TYPES: dict[type, TypeEngine[Any]] = {
 }
 
 
+@dataclass(frozen=True)
+class ColumnOptions:
+    references: str | None = None
+    unique: bool = False
+
+
 # What is written to the column is checked with the limits of the field.
 def column_for(name: str, field: FieldInfo) -> Column[Any]:
     annotation, nullable = _without_none(field.annotation)
@@ -53,12 +61,21 @@ def column_for(name: str, field: FieldInfo) -> Column[Any]:
     if chosen is None and length and isinstance(kind, Text):
         kind = String(length)
     checked = CheckedType(kind, ColumnCheck(name, field, kind, nullable))
-    return Column(name, checked, primary_key=name == "id", nullable=nullable and name != "id")
+    options = next((item for item in field.metadata if isinstance(item, ColumnOptions)), ColumnOptions())
+    keys = [ForeignKey(options.references)] if options.references else []
+    return Column(
+        name,
+        checked,
+        *keys,
+        primary_key=name == "id",
+        nullable=nullable and name != "id",
+        unique=options.unique,
+    )
 
 
 # The rules of the table, for the limits that are not a part of the type.
 def constraints_for(table: str, name: str, field: FieldInfo, column: Column[Any]) -> list[CheckConstraint]:
-    rules = ColumnCheck.constraints(name, field, column.type.kind)
+    rules = ColumnCheck.constraints(column, field)
     return [CheckConstraint(rule, name=f"{table}_{name}_{about}") for about, rule in rules.items()]
 
 

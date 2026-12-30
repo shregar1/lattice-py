@@ -45,13 +45,16 @@ class ClaudeLLMUtility(ILLMUtility):
         if stop_reason == "max_tokens" and (json_output or schema is not None):
             raise LLMException("claude ran out of tokens before finishing the JSON")
         # Thinking blocks can come first, so pick blocks by type.
-        text = "".join(block["text"] for block in data.get("content", []) if block.get("type") == "text")
-        if not text:
-            raise LLMException("claude returned no text")
-        usage = data.get("usage") or {}
-        return LLMResponse(
+        text = "".join(
+            self._text_part(block.get("text"))
+            for block in self._objects(data.get("content"))
+            if block.get("type") == "text"
+        )
+        usage = self._object(data.get("usage", {}))
+        return self._response(
             text=text,
-            provider=self.provider,
+            json_output=json_output,
+            schema=schema,
             model=data.get("model") or self.model,
             input_tokens=usage.get("input_tokens"),
             output_tokens=usage.get("output_tokens"),

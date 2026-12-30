@@ -1,0 +1,16 @@
+[Unit]
+Description=Delete expired Lattice transaction summaries
+
+[Service]
+Type=oneshot
+User=lattice
+Group=lattice
+StateDirectory=lattice-metrics/prune
+StateDirectoryMode=0755
+ExecStopPost=/srv/lattice/current/bin/python -I -m scripts.timer_metrics prune
+EnvironmentFile=/etc/lattice/prune.env
+ExecStart=/srv/lattice/current/bin/python -I -m scripts.prune_logs --days 90
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true

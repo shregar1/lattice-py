@@ -1,7 +1,8 @@
-from typing import Any
+from typing import Any, ClassVar
 
 from abstractions.utility import UtilityLayer
 from constants.layer.utility import Utility
+from constants.llm import LLMProvider
 from factories.abstraction import IFactory
 from utilities.agent_tool import AgentToolUtility
 from utilities.bytes import BytesUtility
@@ -56,6 +57,12 @@ from utilities.webhook import WebhookUtility
 
 
 class UtilityFactory(IFactory[UtilityLayer]):
+    # Existing deployments use the utility names. Service clients use LLMProvider.
+    _aliases: ClassVar[dict[str, str]] = {
+        LLMProvider.ANTHROPIC: ClaudeLLMUtility.provider,
+        LLMProvider.VERCEL: VercelGatewayLLMUtility.provider,
+    }
+
     def registry(self) -> dict[str, type[Any]]:
         return {
             Utility.KEY: KeyUtility,
@@ -115,8 +122,14 @@ class UtilityFactory(IFactory[UtilityLayer]):
         provider, _, model = name.partition(":")
         if model.strip():
             kwargs["model"] = model.strip()
+        normalized = provider.strip().lower()
+        target = self._aliases.get(normalized, normalized)
         for key, option in self.registry().items():
-            if getattr(option, "provider", None) == provider.strip().lower():
+            if (
+                issubclass(option, ILLMUtility)
+                and option is not FallbackLLMUtility
+                and option.provider == target
+            ):
                 return self.get_instance(key, **kwargs)
         raise ValueError(f"There is no LLM provider '{provider}'")
 

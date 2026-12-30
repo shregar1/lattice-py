@@ -1,0 +1,22 @@
+[Unit]
+Description=Lattice MCP worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=lattice-mcp
+Group=lattice-mcp
+EnvironmentFile=/etc/lattice/mcp.env
+WorkingDirectory=/srv/lattice-mcp/current
+ExecStart=/srv/lattice-mcp/current/bin/python -I -m mcp_server
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

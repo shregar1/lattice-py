@@ -1,8 +1,10 @@
+from typing import Final
+
 from constants.layer.abstraction import ILayerConstant
 
 
 class Agent(ILayerConstant):
-    # Add each agent here. The value is the name itself.
+    DOCUMENT_READER: Final[str] = "DOCUMENT_READER"
 
     @property
     def entity(self) -> str:

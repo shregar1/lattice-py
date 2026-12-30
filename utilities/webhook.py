@@ -42,7 +42,7 @@ class WebhookUtility(IUtility):
                 response = await client.post(url, content=body, headers=request_headers)
         except httpx.HTTPError as exc:
             # URLs can carry tokens (Slack, Telegram), so only the error type is logged.
-            self.logger.error("Webhook request failed: {}", type(exc).__name__)
+            self.logger.error(f"Webhook request failed: {type(exc).__name__}")
             return {"ok": False, "status_code": 0, "body": None, "error": type(exc).__name__}
         try:
             data: Any = response.json()

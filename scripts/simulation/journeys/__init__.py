@@ -1,6 +1,6 @@
 from scripts.simulation.journeys.abstraction import IJourney
+from scripts.simulation.journeys.upload import UploadJourney
 
-# Add an instance of each journey here.
-JOURNEYS: tuple[IJourney, ...] = ()
+JOURNEYS: tuple[IJourney, ...] = (UploadJourney(),)
 
 __all__ = ["JOURNEYS", "IJourney"]

@@ -1,9 +1,9 @@
-from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from jinja2 import Environment, FileSystemLoader, select_autoescape
+from jinja2 import Environment, PackageLoader, select_autoescape
 from mcp.server.auth.provider import AuthorizeError, construct_redirect_uri
+from redis.exceptions import RedisError
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
@@ -17,7 +17,10 @@ from mcp_server.backend import Backend, BackendUnavailable, SignInRefused
 
 # The page where a person signs in and lets an AI app act for them.
 class SignInPage:
-    TEMPLATES = Path(__file__).resolve().parents[1] / "templates" / "mcp"
+    template = Environment(
+        loader=PackageLoader("mcp_server"),
+        autoescape=select_autoescape(["html"]),
+    ).get_template("sign_in.html")
 
     def __init__(
         self,
@@ -30,10 +33,6 @@ class SignInPage:
         self.backend = backend
         self.access = access
         self.areas = areas
-        self.template = Environment(
-            loader=FileSystemLoader(self.TEMPLATES),
-            autoescape=select_autoescape(["html"]),
-        ).get_template("sign_in.html")
 
     @property
     def route(self) -> Route:
@@ -66,14 +65,14 @@ class SignInPage:
                 password=form.get("password", ""),
                 ip_address=request.client.host if request.client else None,
             )
-            code = self.provider.create_code(
+            code = await self.provider.create_code(
                 client_id=value["client_id"],
                 params=params,
                 grant=grant,
             )
         except SignInRefused as exc:
             return self._page(status=HTTPStatus.UNAUTHORIZED, error=str(exc), **shown)
-        except (BackendUnavailable, AuthorizeError):
+        except (BackendUnavailable, AuthorizeError, RedisError):
             return self._page(
                 status=HTTPStatus.SERVICE_UNAVAILABLE,
                 error=f"{MCP.TITLE} cannot be reached right now. Try again in a minute.",
@@ -124,8 +123,7 @@ class SignInPage:
                 HTTPHeader.X_CONTENT_TYPE_OPTIONS: "nosniff",
                 # There is no form-action: browsers apply it to the redirect back to the app too.
                 "content-security-policy": (
-                    "default-src 'none'; style-src 'unsafe-inline'; "
-                    "base-uri 'none'; frame-ancestors 'none'"
+                    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
                 ),
             },
         )

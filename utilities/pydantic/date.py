@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any, ClassVar
 
 from pydantic_core import PydanticCustomError
@@ -9,8 +9,8 @@ from utilities.pydantic.abstraction import IField
 # A day or a moment within the range that every part of the system can hold. A moment without a
 # time zone counts as UTC.
 class IDateField(IField):
-    EARLIEST: ClassVar[datetime] = datetime(1900, 1, 1, tzinfo=timezone.utc)
-    END: ClassVar[datetime] = datetime(2200, 1, 1, tzinfo=timezone.utc)
+    EARLIEST: ClassVar[datetime] = datetime(1900, 1, 1, tzinfo=UTC)
+    END: ClassVar[datetime] = datetime(2200, 1, 1, tzinfo=UTC)
 
     def check_size(self, value: Any) -> None:
         super().check_size(value)
@@ -25,8 +25,8 @@ class IDateField(IField):
 
     @staticmethod
     def in_utc(value: datetime) -> datetime:
-        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 class DateField(IDateField):
-    RULES = {"description": "Date", "examples": ["2026-01-15"]}
+    RULES: ClassVar[dict[str, Any]] = {"description": "Date", "examples": ["2026-01-15"]}

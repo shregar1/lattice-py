@@ -9,15 +9,13 @@ from dependencies.utility import UtilityDependency
 from services.llm.abstraction import ILLMClientService
 from utilities.llm.openai import OpenAILLMUtility
 
+_LLM_DEPENDENCY = Depends(UtilityDependency(key=Utility.OPENAI_LLM))
+
 
 class OpenAIClientService(ILLMClientService):
     def __init__(
         self,
-        llm_utility: OpenAILLMUtility = Depends(
-            UtilityDependency(
-                key=Utility.OPENAI_LLM,
-            )
-        ),
+        llm_utility: OpenAILLMUtility = _LLM_DEPENDENCY,
         *args: Any,
         **kwargs: Any,
     ) -> None:

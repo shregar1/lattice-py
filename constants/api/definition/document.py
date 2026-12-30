@@ -16,10 +16,10 @@ from constants.lookup.user_type import UserType
 from dtos.middleware.api import APIDTO
 from dtos.request.document.upload import UploadDocumentRequestDTO
 from dtos.response.document.upload import UploadDocumentResponseDTO
+from dtos.response.envelope import Envelope
 
 
 class DocumentAPI(IAPIConstant):
-    # A sample. Use it on a controller with @api(APIDefinition.DOCUMENT_UPLOAD).
     DOCUMENT_UPLOAD: Final[APIDTO] = APIDTO(
         method=HTTPMethod.POST,
         path=APIPath.ADMIN_DOCUMENT_UPLOAD,
@@ -27,7 +27,7 @@ class DocumentAPI(IAPIConstant):
         description=APIDescription.DOCUMENT_UPLOAD,
         tags=[APITag.DOCUMENT],
         request_model=UploadDocumentRequestDTO,
-        response_model=UploadDocumentResponseDTO,
+        response_model=Envelope[UploadDocumentResponseDTO],
         status_code=HTTPStatus.CREATED,
         deprecated=False,
         responses=APIResponses.DOCUMENT_UPLOAD,

@@ -20,7 +20,7 @@ class ILLMClientService(IService):
         pass
 
     async def run(self, request: GenerateTextServiceInputDTO) -> GenerateTextServiceOutputDTO:
-        self.logger.info("Asking {}", self.provider)
+        self.logger.info(f"Asking {self.provider}")
         utility = self._utility(request.model)
         wants_json = request.json_output or request.response_schema is not None
         response = await utility.generate(
@@ -32,7 +32,7 @@ class ILLMClientService(IService):
         )
         return GenerateTextServiceOutputDTO(
             text=response.text,
-            data=utility.parse_json(response.text) if wants_json else None,
+            data=utility.json_data(response, request.response_schema) if wants_json else None,
             provider=self.provider,
             model=response.model,
             input_tokens=response.input_tokens,

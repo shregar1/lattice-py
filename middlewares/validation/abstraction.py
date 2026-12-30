@@ -8,6 +8,7 @@ from starlette.responses import Response
 from constants.exception import ExceptionKey
 from constants.http import HTTPStatus
 from middlewares.abstraction import IMiddleware
+from utilities.request.client import route_path
 from utilities.request.response import error_response
 
 
@@ -32,7 +33,7 @@ class IValidationMiddleware(IMiddleware):
 
     async def dispatch(self, request: Any, call_next: Any) -> Any:
         if request.method in self.exclude_methods or any(
-            fnmatch.fnmatch(request.url.path, pattern) for pattern in self.exclude_paths
+            fnmatch.fnmatchcase(route_path(request.scope), pattern) for pattern in self.exclude_paths
         ):
             return await call_next(request)
         error = await self.validate_request(request)
@@ -49,7 +50,7 @@ class IValidationMiddleware(IMiddleware):
         except ValueError:
             sanitized, fields = None, []
         if fields:
-            self.logger.warning("{} removed response fields: {}", self.entity, sorted(set(fields)))
+            self.logger.warning(f"{self.entity} removed response fields: {sorted(set(fields))}")
             raw = json.dumps(sanitized).encode()
         rebuilt = Response(raw, status_code=response.status_code)
         rebuilt.raw_headers = [
@@ -67,7 +68,3 @@ class IValidationMiddleware(IMiddleware):
             return json.loads(await request.body())
         except ValueError:
             return None
-
-    @property
-    def entity(self) -> str:
-        return type(self).__name__

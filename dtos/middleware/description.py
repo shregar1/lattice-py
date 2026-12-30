@@ -3,7 +3,6 @@ from typing import Annotated
 
 from pydantic import ConfigDict, StringConstraints
 
-from constants.lookup.user_type import UserType
 from dtos.middleware.abstraction import IMiddlewareDTO
 from utilities.pydantic import TextField
 
@@ -32,8 +31,7 @@ class APIDescriptionDTO(IMiddlewareDTO):
     )
 
     def text(self, user_types: Sequence[str]) -> str:
-        everyone = {value for name, value in vars(UserType).items() if name.isupper()} <= set(user_types)
-        users = "any user" if everyone else ", ".join(name.replace("_", " ").lower() for name in user_types)
+        users = ", ".join(name.replace("_", " ").lower() for name in user_types)
         blocks = (
             (None, self.does),
             ("Use it when", self.use_when),

@@ -9,16 +9,14 @@ from dependencies.utility import UtilityDependency
 from services.llm.abstraction import ILLMClientService
 from utilities.llm.openrouter import OpenRouterLLMUtility
 
+_LLM_DEPENDENCY = Depends(UtilityDependency(key=Utility.OPENROUTER_LLM))
+
 
 # One key for the models of many providers: "anthropic/claude-opus-5.5".
 class OpenRouterClientService(ILLMClientService):
     def __init__(
         self,
-        llm_utility: OpenRouterLLMUtility = Depends(
-            UtilityDependency(
-                key=Utility.OPENROUTER_LLM,
-            )
-        ),
+        llm_utility: OpenRouterLLMUtility = _LLM_DEPENDENCY,
         *args: Any,
         **kwargs: Any,
     ) -> None:

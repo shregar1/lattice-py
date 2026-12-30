@@ -33,8 +33,7 @@ class WebSocketOriginMiddleware:
     def _allowed(self, connection: HTTPConnection) -> bool:
         # CORS does not cover WebSockets. Only a browser sends an origin.
         origin = connection.headers.get("origin")
-        return (
-            not origin
-            or origin in self.allowed_origins
-            or urlsplit(origin).netloc == connection.headers.get("host")
-        )
+        if not origin:
+            # A browser always sends one. Without it, a cookie is not trusted.
+            return "cookie" not in connection.headers
+        return origin in self.allowed_origins or urlsplit(origin).netloc == connection.headers.get("host")

@@ -1,0 +1,151 @@
+groups:
+  - name: lattice-api
+    interval: 30s
+    rules:
+      - alert: LatticeMetricsUnavailable
+        expr: up{job="lattice-api"} == 0 or absent(up{job="lattice-api"})
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: Lattice metrics unavailable
+          description: Check target discovery, TLS, mount prefix and the metrics bearer token.
+
+      - alert: LatticeReadinessFailing
+        expr: increase(lattice_readiness_failures_total{job="lattice-api"}[2m]) >= 3
+        labels: {severity: critical}
+        annotations:
+          summary: Repeated readiness failures on {{ $labels.instance }}
+          description: Check /ready and inspect storage, database, scanner and blacklist health.
+
+      - alert: LatticeReadinessProbeMissing
+        expr: |
+          time() - lattice_readiness_last_check_timestamp_seconds{job="lattice-api"} > 90
+          or (up{job="lattice-api"} == 1 unless lattice_readiness_last_check_timestamp_seconds{job="lattice-api"})
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: No completed readiness checks on {{ $labels.instance }}
+          description: Check the external probe schedule, mount prefix, network path and readiness timeouts.
+
+      - alert: LatticeHighErrorRate
+        expr: |
+          rate(lattice_http_5xx_total{job="lattice-api"}[5m])
+          / rate(lattice_http_request_duration_seconds_count{job="lattice-api"}[5m]) > 0.05
+          and increase(lattice_http_request_duration_seconds_count{job="lattice-api"}[5m]) >= 100
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: Over 5% of HTTP responses are server errors on {{ $labels.instance }}
+          description: Compare the latest deployment with request logs, readiness and upload failures.
+
+      - alert: LatticeUploadCleanupFailed
+        expr: increase(lattice_upload_cleanup_failures_total{job="lattice-api"}[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Upload cleanup failed on {{ $labels.instance }}
+          description: Check object deletion permissions and review pending attempts with reconciliation.
+
+      - alert: LatticeUploadCommitUncertain
+        expr: increase(lattice_upload_uncertain_commits_total{job="lattice-api"}[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Upload commit outcome unknown on {{ $labels.instance }}
+          description: Check PostgreSQL metadata and the attempt log before any object deletion.
+
+      - alert: LatticeUploadSaturation
+        expr: increase(lattice_upload_concurrency_rejections_total{job="lattice-api"}[5m]) >= 5
+        labels: {severity: warning}
+        annotations:
+          summary: Upload slots exhausted on {{ $labels.instance }}
+          description: Check storage and scanner latency, temporary disk and memory before scaling.
+
+      - alert: LatticeScannerFailed
+        expr: increase(lattice_scanner_failures_total{job="lattice-api"}[5m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: Document scanner failed on {{ $labels.instance }}
+          description: Check clamd health, socket permissions, stream limits and timeout logs.
+
+      - alert: LatticeStorageProbeFailed
+        expr: increase(lattice_storage_probe_failures_total{job="lattice-api"}[5m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Object storage probe failed on {{ $labels.instance }}
+          description: Check bucket access, endpoint connectivity and the S3 service status.
+
+      - alert: LatticeBlacklistUnavailable
+        expr: lattice_blacklist_ready{job="lattice-api"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: Blacklist snapshot missing or stale on {{ $labels.instance }}
+          description: Restore MongoDB reads and verify that the snapshot age drops after refresh.
+
+      - alert: LatticeBlacklistRefreshFailing
+        expr: increase(lattice_blacklist_refresh_failures_total{job="lattice-api"}[5m]) >= 2
+        labels: {severity: warning}
+        annotations:
+          summary: Policy refreshes failing on {{ $labels.instance }}
+          description: Inspect MongoDB availability and policy entries before the snapshot expires.
+
+      - alert: LatticePostgresPoolSaturation
+        expr: |
+          lattice_postgres_connections_in_use{job="lattice-api"}
+          / lattice_postgres_connection_limit{job="lattice-api"} >= 0.85
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: PostgreSQL pool at least 85% occupied on {{ $labels.instance }}
+          description: Check blocked queries, long transactions and the database connection budget.
+
+      - alert: LatticeRateLimitFallback
+        expr: increase(lattice_rate_limit_fallbacks_total{job="lattice-api"}[5m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Rate limits using worker memory on {{ $labels.instance }}
+          description: Check Redis connectivity and script permissions. Each worker enforces its own quota until recovery.
+
+      - alert: LatticeStaffAuditWriteFailed
+        expr: increase(lattice_staff_access_log_failures_total{job="lattice-api"}[10m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: Staff access audit writes failing on {{ $labels.instance }}
+          description: Private reads are refused until audit rows commit. Check PostgreSQL and INSERT on public.staff_access_log.
+
+      - alert: LatticeTransactionLogDropped
+        expr: increase(lattice_transaction_log_drops_total{job="lattice-api"}[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: HTTP transaction summaries lost on {{ $labels.instance }}
+          description: Check PostgreSQL availability, pool saturation and INSERT on public.transaction_log. Use stderr logs for the gap.
+
+  - name: lattice-jobs
+    interval: 1m
+    rules:
+      - alert: LatticeTimerMetricsUnavailable
+        expr: |
+          up{job="lattice-jobs"} == 0 or absent(up{job="lattice-jobs"})
+          or (up{job="lattice-jobs"} == 1 unless on (job,instance)
+            count by (job,instance) (
+              lattice_timer_last_completion_timestamp_seconds{job="lattice-jobs",timer=~"backup|reconcile"}
+              and lattice_timer_success{job="lattice-jobs"}
+            ) == 2)
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: Scheduled job metrics missing
+          description: Verify Node Exporter and both timer state files. Check systemd journals for reporting errors.
+
+      - alert: LatticeTimerFailed
+        expr: lattice_timer_success{job="lattice-jobs"} == 0
+        labels: {severity: critical}
+        annotations:
+          summary: Lattice {{ $labels.timer }} failed on {{ $labels.instance }}
+          description: Inspect the service journal and resolve the failed job before rerunning it.
+
+      - alert: LatticeTimerOverdue
+        expr: time() - lattice_timer_last_completion_timestamp_seconds{job="lattice-jobs"} > 26 * 3600
+        labels: {severity: critical}
+        annotations:
+          summary: Lattice {{ $labels.timer }} overdue on {{ $labels.instance }}
+          description: Check the daily timer schedule and investigate stopped or stalled services.

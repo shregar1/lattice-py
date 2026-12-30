@@ -19,7 +19,10 @@ class MongoDatabaseUtility(IDatabaseUtility):
     async def connect(self) -> AsyncMongoClient:
         if self._client is None:
             self._client = AsyncMongoClient(
-                self.url, serverSelectionTimeoutMS=MongoSetting.TIMEOUT_MS, tz_aware=True
+                self.url,
+                serverSelectionTimeoutMS=MongoSetting.TIMEOUT_MS,
+                socketTimeoutMS=MongoSetting.TIMEOUT_MS,
+                tz_aware=True,
             )
         return self._client
 

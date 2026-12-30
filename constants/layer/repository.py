@@ -5,6 +5,7 @@ from constants.layer.abstraction import ILayerConstant
 
 class Repository(ILayerConstant):
     # Add each repository here. The value is the name itself.
+    UPLOAD: Final[str] = "UPLOAD"
     BLACKLIST: Final[str] = "BLACKLIST"
 
     @property

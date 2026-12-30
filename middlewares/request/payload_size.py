@@ -11,7 +11,9 @@ from constants.http import HTTPMethod, HTTPStatus
 from constants.middleware import PayloadSize
 from dtos.middleware import APIDTO, PayloadSizeDTO
 from utilities.env import EnvUtility
+from utilities.request.client import route_path
 from utilities.request.response import error_response
+from utilities.security.request_framing import RequestFramingUtility
 
 
 class PayloadRejected(Exception):
@@ -134,9 +136,12 @@ class MultipartCounter(BodyCounter):
             raise PayloadRejected.too_large("Each file", self.limits.max_file_bytes)
 
     def _part_end(self) -> None:
-        if (self._filename or self._size) and self._filename is not None:
-            if self._size < self.limits.min_file_bytes:
-                raise PayloadRejected.too_small("Each file", self.limits.min_file_bytes)
+        if (
+            (self._filename or self._size)
+            and self._filename is not None
+            and self._size < self.limits.min_file_bytes
+        ):
+            raise PayloadRejected.too_small("Each file", self.limits.min_file_bytes)
 
 
 class PayloadSizeMiddleware:
@@ -217,13 +222,17 @@ class PayloadSizeMiddleware:
 
     def _check_head(self, scope: Scope) -> BodyCounter:
         method = scope["method"]
-        limits = self.limits_for(method, scope["path"])
+        limits = self.limits_for(method, route_path(scope))
         url_bytes = len(scope.get("raw_path") or scope["path"].encode()) + len(scope["query_string"])
         if url_bytes > limits.max_url_bytes:
             raise PayloadRejected(414, "URL_TOO_LONG", "The URL is too long")
         if sum(len(name) + len(value) for name, value in scope["headers"]) > limits.max_header_bytes:
             raise PayloadRejected(431, "HEADERS_TOO_LARGE", "The request headers are too large")
 
+        if scope.get("http_version", "1.1").startswith("1"):
+            problem = RequestFramingUtility.problem(scope["headers"])
+            if problem:
+                raise PayloadRejected(400, "BAD_REQUEST_FRAMING", problem)
         headers = Headers(scope=scope)
         counter = self._counter(headers.get("content-type", ""), limits)
         length = headers.get("content-length", "")

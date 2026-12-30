@@ -5,11 +5,12 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dotenv import load_dotenv
 
-from configurations.store import ROOT, ConfigStore
+from configurations.store import ConfigStore
 
 
 # Copies every file in configs/ to the "config" collection. Prints names only, never values.
@@ -44,7 +45,7 @@ class ConfigImporter:
             if same and remove_files:
                 path.unlink()
             state = "different, file kept" if not same else "removed" if remove_files else "stored"
-            print(f"{types[path]:32} {path.relative_to(ROOT)}: {state}")
+            print(f"{types[path]:32} {path.relative_to(self.store.directory())}: {state}")
         if different:
             print(f"{different} differ. Use --overwrite to replace them with the files")
         return 1 if different else 0
@@ -55,5 +56,5 @@ if __name__ == "__main__":
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--remove-files", action="store_true")
     options = parser.parse_args()
-    load_dotenv(ROOT / ".env")
+    load_dotenv(Path.cwd() / ".env")
     sys.exit(ConfigImporter(ConfigStore()).run(options.overwrite, options.remove_files))

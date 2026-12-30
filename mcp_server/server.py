@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -7,14 +9,18 @@ from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions
 from mcp.server.lowlevel import Server
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import CallToolRequestParams, CallToolResult, ListToolsResult, PaginatedRequestParams
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from configurations.auth.agent import AgentConfiguration
-from constants.http import HTTPMethod
+from constants.api.definition.metadata import DOCUMENT_METADATA
+from constants.http import HTTPMethod, HTTPStatus
 from constants.mcp import MCP
+from constants.middleware.agent import AgentAccess
 from dtos.mcp.grant import MCPGrantDTO
 from dtos.mcp.setting import MCPSettingDTO
 from mcp_server.auth import GrantToken, SignInProvider
@@ -32,6 +38,9 @@ class MCPServer:
         setting: MCPSettingDTO,
         backend: Backend,
         agent_configuration: AgentConfiguration | None = None,
+        *,
+        code_redis: Redis | None = None,
+        document_read: bool = False,
     ) -> None:
         self.setting = setting
         configuration = agent_configuration or AgentConfiguration.get_instance()
@@ -41,8 +50,9 @@ class MCPServer:
             agent=setting.agent,
             agent_tool_utility=AgentToolUtility(agent_configuration=configuration),
             backend=self.backend,
+            apis=(*AgentAccess.APIS, DOCUMENT_METADATA) if document_read else AgentAccess.APIS,
         )
-        self.provider = SignInProvider(setting)
+        self.provider = SignInProvider(setting, code_redis=code_redis)
         self.page = SignInPage(
             provider=self.provider,
             backend=self.backend,
@@ -55,13 +65,14 @@ class MCPServer:
             MCP.NAME,
             title=MCP.TITLE,
             instructions=MCP.INSTRUCTIONS,
+            lifespan=self._lifespan,
             on_list_tools=self._list_tools,
             on_call_tool=self._call_tool,
         )
         public = urlsplit(self.setting.public_url)
-        return server.streamable_http_app(
+        app = server.streamable_http_app(
             streamable_http_path=MCP.PATH,
-            # Nothing is kept between calls, so any copy of the server can answer.
+            # Tool calls are stateless. Multi-worker sign-in needs shared code storage.
             stateless_http=True,
             json_response=True,
             transport_security=TransportSecuritySettings(
@@ -85,6 +96,23 @@ class MCPServer:
                 self.page.route,
                 Route(MCP.HEALTH_PATH, self._health, methods=[HTTPMethod.GET]),
             ],
+        )
+        app.add_exception_handler(RedisError, self._code_store_unavailable)
+        return app
+
+    @asynccontextmanager
+    async def _lifespan(self, _: Server[Any]) -> AsyncIterator[dict[str, Any]]:
+        try:
+            yield {}
+        finally:
+            await self.backend.aclose()
+
+    @staticmethod
+    async def _code_store_unavailable(_: Request, exc: RedisError) -> JSONResponse:
+        return JSONResponse(
+            {"error": "temporarily_unavailable"},
+            status_code=HTTPStatus.SERVICE_UNAVAILABLE,
+            headers={"cache-control": "no-store"},
         )
 
     def _credential(self, configuration: AgentConfiguration) -> Any:

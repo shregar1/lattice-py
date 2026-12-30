@@ -12,7 +12,9 @@ class RateLimitDTO(IMiddlewareDTO):
     )
 
     requests: int = CountField.output(ge=0, description="Most requests in one window")
-    window_seconds: float = FloatField.output(gt=0, description="Length of the window, in seconds", examples=[60])
+    window_seconds: float = FloatField.output(
+        gt=0, description="Length of the window, in seconds", examples=[60]
+    )
 
     @property
     def entity(self) -> str:

@@ -1,6 +1,7 @@
 from typing import Final
 
 from constants.abstraction import IConstant
+from constants.api.definition import APIS
 from dtos.middleware.api import APIDTO
 from dtos.middleware.payload import PayloadSizeDTO
 
@@ -26,7 +27,7 @@ class PayloadSize(IConstant):
 
     # Definitions whose size is enforced, such as APIDefinition.DOCUMENT_UPLOAD.
     # Limits a definition leaves out stay global. When several match, the last one wins.
-    RULES: Final[tuple[APIDTO, ...]] = ()
+    RULES: Final[tuple[APIDTO, ...]] = APIS
 
     @property
     def entity(self) -> str:

@@ -2,7 +2,8 @@ import hashlib
 import hmac
 import json
 import time
-from typing import Any, Dict, Mapping, Tuple
+from collections.abc import Mapping
+from typing import Any, ClassVar
 
 from pydantic_core import PydanticCustomError
 
@@ -15,7 +16,7 @@ from utilities.pydantic.abstraction import IField
 #   event: OrderPaidDTO = WebhookField(secret=lambda: configuration.webhook_secret)
 # The secret is text, or a function that reads it when a webhook arrives.
 class WebhookField(IField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "Signed webhook, as it was received",
         "signature_header": HTTPHeader.X_WEBHOOK_SIGNATURE,
         # What comes before the signature in the header, such as "sha256=".
@@ -34,7 +35,7 @@ class WebhookField(IField):
     }
 
     @classmethod
-    def create(cls, options: Dict[str, Any]) -> Any:
+    def create(cls, options: dict[str, Any]) -> Any:
         if not options.get("secret"):
             raise ValueError("A webhook field needs a secret")
         return super().create(options)
@@ -49,7 +50,7 @@ class WebhookField(IField):
             raise PydanticCustomError("invalid_json", "Webhook body is not JSON") from None
         return super().validate(payload, check_type)
 
-    def check_signature(self, body: bytes, headers: Dict[str, str]) -> None:
+    def check_signature(self, body: bytes, headers: dict[str, str]) -> None:
         timestamp, signatures = self.read_signature(headers)
         signed = body
         if timestamp is not None:
@@ -63,7 +64,7 @@ class WebhookField(IField):
             raise self._refused()
 
     # The signed time, if there is one, and the signatures. A sender with its own format changes this.
-    def read_signature(self, headers: Dict[str, str]) -> Tuple[str | None, Tuple[str, ...]]:
+    def read_signature(self, headers: dict[str, str]) -> tuple[str | None, tuple[str, ...]]:
         signature = headers.get(self.rules["signature_header"].lower(), "")
         prefix = self.rules["prefix"]
         if not signature.startswith(prefix):
@@ -87,13 +88,11 @@ class WebhookField(IField):
         return secret if isinstance(secret, bytes) else str(secret).encode()
 
     @staticmethod
-    def _request(value: Any) -> Tuple[bytes, Dict[str, str]]:
+    def _request(value: Any) -> tuple[bytes, dict[str, str]]:
         body = value.get("body") if isinstance(value, Mapping) else None
         headers = value.get("headers") if isinstance(value, Mapping) else None
         if not isinstance(body, bytes) or not isinstance(headers, Mapping):
-            raise PydanticCustomError(
-                "invalid_webhook", "Give the webhook as its raw body and its headers"
-            )
+            raise PydanticCustomError("invalid_webhook", "Give the webhook as its raw body and its headers")
         return body, {str(name).lower(): str(item) for name, item in headers.items()}
 
     # One answer for every reason, so a sender cannot learn what was wrong.
@@ -104,12 +103,12 @@ class WebhookField(IField):
 
 # Stripe sends the time and the signatures in one header: "t=1700000000,v1=...,v1=...".
 class StripeWebhookField(WebhookField):
-    RULES = {
+    RULES: ClassVar[dict[str, Any]] = {
         "description": "Signed webhook from Stripe, as it was received",
         "signature_header": HTTPHeader.STRIPE_SIGNATURE,
     }
 
-    def read_signature(self, headers: Dict[str, str]) -> Tuple[str | None, Tuple[str, ...]]:
+    def read_signature(self, headers: dict[str, str]) -> tuple[str | None, tuple[str, ...]]:
         header = headers.get(self.rules["signature_header"].lower(), "")
         parts = [part.strip().partition("=") for part in header.split(",")]
         timestamp = next((value for name, _, value in parts if name == "t"), "")

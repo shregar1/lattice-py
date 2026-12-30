@@ -8,8 +8,3 @@ class OrchestratorLayer(ILayer, ABC):
     @abstractmethod
     async def execute(self, request: DTOLayer) -> DTOLayer:
         pass
-
-    @property
-    @abstractmethod
-    def entity(self) -> str:
-        pass

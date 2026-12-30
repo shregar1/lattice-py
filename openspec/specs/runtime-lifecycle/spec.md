@@ -1,0 +1,74 @@
+# runtime-lifecycle Specification
+
+## Purpose
+
+Defines when a server can serve protected requests and how it manages shared resources.
+
+## Requirements
+
+### Requirement: Health and policy
+The service SHALL distinguish liveness from readiness and preserve the last successful block list.
+
+#### Scenario: Policy has never loaded
+- **WHEN** a configured block list cannot be read on startup
+- **THEN** readiness and protected requests return 503 while liveness succeeds
+
+#### Scenario: Shared request policies
+- **WHEN** traffic exceeds a configured request budget
+- **THEN** requests are rejected with 429 and a retry interval
+
+### Requirement: Storage consistency
+Repositories SHALL hold locks until the caller's transaction ends and enforce declared relational constraints.
+
+#### Scenario: Aborted transaction
+- **WHEN** a service fails after a locking read and multiple writes
+- **THEN** all its writes roll back and the locks are released
+
+### Requirement: Shared resource lifetime
+The service SHALL isolate request dependencies and share process resources across requests.
+
+#### Scenario: Fallback cache
+- **WHEN** a request increments a temporary value stored by an earlier request
+- **THEN** the new value retains its original expiration time
+
+### Requirement: Response compression
+The server SHALL compress eligible buffered responses on negotiation.
+
+#### Scenario: Streamed response
+- **WHEN** a client accepts Brotli and requests a stream
+- **THEN** chunks pass through without buffering for compression
+
+### Requirement: Writable dependencies
+The service SHALL verify database write permission and bound storage probes.
+
+#### Scenario: Writable dependencies
+- **WHEN** the runtime role only has read access
+- **THEN** readiness fails while liveness succeeds
+
+### Requirement: Mounted deployments
+The service SHALL apply the same route policies under an ASGI prefix and at root.
+
+#### Scenario: Mounted deployments
+- **WHEN** an operation is mounted under a prefix
+- **THEN** its probe exemptions, permissions and size limits remain consistent
+
+### Requirement: Shared quotas
+The limiter SHALL charge only accepted quota checks across all applicable buckets.
+
+#### Scenario: Shared quotas
+- **WHEN** a user has exhausted their budget
+- **THEN** rejecting the request does not consume another bucket
+
+### Requirement: Bound optional dependencies
+Scanning and configured policy reads SHALL complete or fail within bounded time and policy refresh intervals SHALL allow healthy reads to stay fresh.
+
+#### Scenario: Scanner stalls
+- **WHEN** the scanner stalls during writes and socket teardown
+- **THEN** the request fails without publication and releases capacity
+
+### Requirement: Test operational quotas
+Every supported production entry point MUST enforce release policy and preflight MUST demonstrate shared quota enforcement.
+
+#### Scenario: Limited Redis permissions
+- **WHEN** the quota service can run a constant script but cannot charge a budget
+- **THEN** preflight fails even if worker-local limits are available

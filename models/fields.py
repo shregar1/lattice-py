@@ -3,6 +3,7 @@ from typing import Any, ClassVar
 from sqlalchemy import REAL, BigInteger, LargeBinary, Numeric, SmallInteger, Text
 from sqlalchemy.types import TypeEngine
 
+from abstractions.column import ColumnOptions
 from constants.db.limit import DBLimit
 from utilities import pydantic as fields
 
@@ -15,10 +16,12 @@ class IModelField(fields.IField):
     COLUMN: ClassVar[TypeEngine[Any] | None] = None
     LIMITS: ClassVar[dict[str, Any]] = {}
 
-    def __new__(cls, default: Any = ..., **options: Any) -> Any:
+    def __new__(cls, default: Any = ..., *, unique: bool = False, **options: Any) -> Any:
         field = cls.output(default, **{**cls.LIMITS, **options})
         if cls.COLUMN is not None:
             field.metadata = [*field.metadata, cls.COLUMN]
+        if unique:
+            field.metadata.append(ColumnOptions(unique=True))
         return field
 
 
@@ -31,7 +34,12 @@ class SmallIntegerField(IModelField, fields.IntegerField):
 
 
 class ForeignKeyField(IntegerField, fields.IDField):
-    pass
+    def __new__(cls, default: Any = ..., *, references: str, unique: bool = False, **options: Any) -> Any:
+        if not references.strip() or "." not in references:
+            raise ValueError("Use a qualified foreign key target such as public.user.id")
+        field = super().__new__(cls, default, **options)
+        field.metadata.append(ColumnOptions(references=references, unique=unique))
+        return field
 
 
 class FloatField(IModelField, fields.FloatField):
@@ -43,7 +51,7 @@ class DecimalField(IModelField, fields.DecimalField):
 
 
 class MoneyField(DecimalField):
-    LIMITS = {"ge": 0, "le": DBLimit.MONEY}
+    LIMITS: ClassVar[dict[str, Any]] = {"ge": 0, "le": DBLimit.MONEY}
 
 
 class BooleanField(IModelField, fields.BooleanField):
@@ -59,21 +67,21 @@ class DateTimeField(IModelField, fields.DateTimeField):
 
 
 class StringField(IModelField, fields.StringField):
-    LIMITS = {"max_length": DBLimit.NAME}
+    LIMITS: ClassVar[dict[str, Any]] = {"max_length": DBLimit.NAME}
 
 
 # A long text. Its limit is a rule of the table and not a part of the type.
 class TextField(IModelField, fields.TextField):
     COLUMN = Text()
-    LIMITS = {"max_length": DBLimit.PARAGRAPH}
+    LIMITS: ClassVar[dict[str, Any]] = {"max_length": DBLimit.PARAGRAPH}
 
 
 class EmailField(IModelField, fields.EmailField):
-    LIMITS = {"max_length": DBLimit.EMAIL}
+    LIMITS: ClassVar[dict[str, Any]] = {"max_length": DBLimit.EMAIL}
 
 
 class URLField(IModelField, fields.URLField):
-    LIMITS = {"max_length": DBLimit.URL}
+    LIMITS: ClassVar[dict[str, Any]] = {"max_length": DBLimit.URL}
 
 
 class UUIDField(IModelField, fields.URNField):

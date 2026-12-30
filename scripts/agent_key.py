@@ -11,5 +11,9 @@ class AgentKey:
         print(f"key_hash  {utility.hash(key)}")
 
 
-if __name__ == "__main__":
+def main() -> None:
     AgentKey().run()
+
+
+if __name__ == "__main__":
+    main()

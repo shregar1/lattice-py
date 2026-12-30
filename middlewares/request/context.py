@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from constants.middleware import MiddlewareHeader
 from middlewares.abstraction import IMiddleware
-from utilities.request.client import client_ip
+from utilities.request.client import client_ip, route_path
 from utilities.request.context import clear_request_context, set_request_context
 
 
@@ -27,7 +27,7 @@ class RequestContextMiddleware(IMiddleware):
             "reference_urn": reference,
             "ip_address": client_ip(request),
             "user_agent": request.headers.get("user-agent"),
-            "api_name": request.url.path,
+            "api_name": route_path(request.scope),
         }
         set_request_context(**values)
         for key, value in values.items():
@@ -38,9 +38,6 @@ class RequestContextMiddleware(IMiddleware):
             clear_request_context()
         response.headers[MiddlewareHeader.TRANSACTION_URN] = urn
         response.headers[MiddlewareHeader.REFERENCE_URN] = reference
-        response.headers[MiddlewareHeader.RESPONSE_TIME] = f"{(time.perf_counter() - started_at) * 1000:.2f}"
+        duration = (time.perf_counter() - started_at) * 1000
+        response.headers[MiddlewareHeader.RESPONSE_TIME] = f"{duration:.2f}"
         return response
-
-    @property
-    def entity(self) -> str:
-        return type(self).__name__
