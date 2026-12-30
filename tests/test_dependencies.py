@@ -105,7 +105,7 @@ async def test_redis_dependency_is_shared_across_requests_and_closed_by_lifespan
         httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
             base_url="http://test",
-            headers={"authorization": f"Bearer {token}"},
+            headers={"X-Reference-ID": "counter-test", "authorization": f"Bearer {token}"},
         ) as client,
     ):
         assert (await client.get("/counter")).json() == 1

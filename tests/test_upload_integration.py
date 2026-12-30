@@ -43,7 +43,7 @@ async def test_concurrent_uploads_commit_one_document():
         httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
             base_url="http://test",
-            headers={"authorization": f"Bearer {token}"},
+            headers={"X-Reference-ID": "test", "authorization": f"Bearer {token}"},
         ) as client,
     ):
         await migrate(db)
@@ -90,7 +90,9 @@ async def test_real_commit_with_missing_acknowledgement_preserves_object(monkeyp
     table = Document.__table__
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client,
+        httpx.AsyncClient(
+            headers={"X-Reference-ID": "test"}, transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client,
     ):
         await migrate(db)
         monkeypatch.setattr(repo, "attempt", lost_acknowledgement)

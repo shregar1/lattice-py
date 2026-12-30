@@ -28,9 +28,38 @@ class ILayer(ABC):
         self.user_agent = user_agent
 
     @property
+    def reference_id(self) -> str | None:
+        from utilities.request.context import get_request_context
+
+        return get_request_context("reference_id")
+
+    @property
+    def reference_urn(self) -> str | None:
+        return self.reference_id
+
+    @property
+    def idempotency_key(self) -> str | None:
+        from utilities.request.context import get_request_context
+
+        return get_request_context("idempotency_key")
+
+    @property
+    def device_fingerprint(self) -> str | None:
+        from utilities.request.context import get_request_context
+
+        return get_request_context("device_fingerprint")
+
+    @property
     def logger(self) -> Any:
+        from utilities.request.context import get_request_context
+
         return logger.bind(
-            urn=self.urn,
+            channel=type(self).__module__,
+            urn=get_request_context("urn", self.urn),
+            reference_id=self.reference_id,
+            reference_urn=self.reference_urn,
+            idempotency_key=self.idempotency_key,
+            device_fingerprint=self.device_fingerprint,
             user_id=self.user_id,
             user_urn=self.user_urn,
             tenant_id=self.tenant_id,

@@ -42,7 +42,9 @@ async def running(app, root_path=""):
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app, root_path=root_path), base_url=f"http://test{root_path}/"
+            headers={"X-Reference-ID": "test"},
+            transport=httpx.ASGITransport(app=app, root_path=root_path),
+            base_url=f"http://test{root_path}/",
         ) as client,
     ):
         yield client

@@ -13,6 +13,7 @@ from constants.api.definition import APIS
 from constants.layer.utility import Utility
 from constants.middleware import RateLimit
 from constants.middleware.blacklist import BlacklistType
+from constants.request_headers import header_parameters
 from controllers.api.v1.upload import UploadController
 from controllers.health.metrics import MonitoringMiddleware
 from controllers.health.routes import router as probes
@@ -187,7 +188,22 @@ def create_app(
     app.add_middleware(PathMiddleware)
     app.add_middleware(ExceptionMiddleware)
     app.add_middleware(MonitoringMiddleware, token=settings.metrics_token)
-    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(TransactionLogMiddleware, writer=transactions)
     app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
+
+    schema = app.openapi
+
+    def documented_schema():
+        document = schema()
+        for item in document.get("paths", {}).values():
+            for operation in item.values():
+                if not isinstance(operation, dict):
+                    continue
+                parameters = operation.setdefault("parameters", [])
+                existing = {p.get("name", "").lower() for p in parameters if p.get("in") == "header"}
+                parameters.extend(p for p in header_parameters() if p["name"].lower() not in existing)
+        return document
+
+    app.openapi = documented_schema
     return app

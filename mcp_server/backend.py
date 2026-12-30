@@ -60,6 +60,7 @@ class Backend(ABC):
 
     async def send(self, method: str, url: str, headers: Mapping[str, str], **options: Any) -> Response:
         sent = {
+            HTTPHeader.X_REFERENCE_ID: str(uuid4()),
             HTTPHeader.X_AGENT: self.setting.agent,
             HTTPHeader.X_AGENT_KEY: self.setting.agent_key,
             HTTPHeader.X_MCP_KEY: self.setting.mcp_key,

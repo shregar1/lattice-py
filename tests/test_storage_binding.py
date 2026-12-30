@@ -108,7 +108,9 @@ async def test_wrong_bucket_rejects_http_upload_even_without_readiness_probe(mon
     monkeypatch.setattr(store, "upload_bytes", AsyncMock())
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client,
+        httpx.AsyncClient(
+            headers={"X-Reference-ID": "test"}, transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client,
     ):
         db = app.state.database
         await migrate(db)

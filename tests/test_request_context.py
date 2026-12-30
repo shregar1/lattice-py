@@ -1,0 +1,115 @@
+import asyncio
+
+import httpx
+import pytest
+from fastapi import Request
+from fastapi.testclient import TestClient
+
+from abstractions.service import ServiceLayer
+from application import create_app
+from configurations.runtime import Settings
+from startup import logger
+from utilities.request.context import get_request_context
+
+
+def assert_headers(response, ref):
+    assert response.headers["x-reference-id"] == response.headers["x-reference-urn"] == ref
+    assert response.headers["x-transaction-id"] == response.headers["x-transaction-urn"]
+    assert response.headers["x-transaction-id"] and response.headers["x-transaction-id"] != ref
+
+
+def test_required_reference_and_error_headers(tmp_path):
+    app = create_app(Settings(local_directory=tmp_path))
+    with TestClient(app) as client:
+        for headers in (
+            {},
+            {"X-Reference-URN": "ignored"},
+            {"X-Request-ID": "ignored"},
+            {"X-Reference-ID": ""},
+            {"X-Reference-ID": "a b"},
+            {"X-Reference-ID": "a" * 129},
+            [("X-Reference-ID", "ok"), ("x-reference-id", "other")],
+        ):
+            response = client.get("/health", headers=headers)
+            assert response.status_code == 400
+            assert response.json()["referenceUrn"] is None
+            assert_headers(response, "")
+            assert response.headers["x-frame-options"] == "DENY"
+        for field in ("Idempotency-Key", "X-Device-Fingerprint"):
+            response = client.get(
+                "/health", headers=[("X-Reference-ID", "ref"), (field, "one"), (field, "two")]
+            )
+            assert response.status_code == 400
+            assert_headers(response, "ref")
+        response = client.get("/private", headers={"X-Reference-ID": "ref"})
+        assert response.status_code == 401
+        assert_headers(response, "ref")
+
+
+class ProbeService(ServiceLayer):
+    async def run(self, request):
+        await asyncio.sleep(0)
+        self.logger.info("probe service")
+        return [
+            request.state.reference_id,
+            request.state.reference_urn,
+            request.state.idempotency_key,
+            request.state.device_fingerprint,
+            self.reference_id,
+            self.idempotency_key,
+            self.device_fingerprint,
+            request.state.transaction_id,
+            get_request_context("transaction_urn"),
+        ]
+
+
+@pytest.mark.asyncio
+async def test_concurrent_state_and_log_context(tmp_path):
+    app = create_app(Settings(local_directory=tmp_path))
+    service = ProbeService()
+
+    @app.get("/context-probe")
+    async def probe(request: Request):
+        return await service.run(request)
+
+    jwt = app.state.jwt.create_access_token("user", user_type_code="ADMIN")
+    records = []
+    sink = logger.add(
+        lambda msg: records.append(msg.record) if msg.record["message"] == "probe service" else None
+    )
+    try:
+        async with (
+            app.router.lifespan_context(app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://test",
+                headers={"Authorization": f"Bearer {jwt}"},
+            ) as client,
+        ):
+            results = await asyncio.gather(
+                client.get(
+                    "/context-probe", headers={"X-Reference-ID": "ref-0", "X-Idempotency-Key": "ignored"}
+                ),
+                client.get(
+                    "/context-probe",
+                    headers={
+                        "X-Reference-ID": "ref-1",
+                        "Idempotency-Key": "retry",
+                        "X-Device-Fingerprint": "dev",
+                    },
+                ),
+            )
+        for i, response in enumerate(results):
+            ref = f"ref-{i}"
+            assert response.status_code == 200
+            assert_headers(response, ref)
+            urn = response.headers["x-transaction-id"]
+            key, device = ("retry", "dev") if i else (None, None)
+            assert response.json() == [ref, ref, key, device, ref, key, device, urn, urn]
+            (fields,) = [r["extra"] for r in records if r["extra"]["urn"] == urn]
+            assert fields["reference_id"] == ref
+            assert fields["idempotency_key"] == (key or "-")
+            assert fields["device_fingerprint"] == (device or "-")
+        assert service.reference_id is None
+    finally:
+        logger.remove(sink)

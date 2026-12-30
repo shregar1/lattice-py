@@ -29,6 +29,10 @@ from utilities.feature import FeatureUtility
 from utilities.storage.s3 import S3StorageUtility
 
 
+async def add_reference(request: httpx.Request) -> None:
+    request.headers.setdefault("X-Reference-ID", str(uuid4()))
+
+
 def production_settings() -> Settings:
     settings = Settings.from_env()
     if settings.environment != "production" or not settings.metrics_token:
@@ -80,7 +84,9 @@ async def preflight(settings: Settings) -> None:
         raise RuntimeError("Unexpected production backend or exposed API schema")
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://release"
+            event_hooks={"request": [add_reference]},
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://release",
         ) as client:
             expect(await client.get("/ready"), 200)
             expect(await client.get("/health"), 200)
@@ -158,7 +164,11 @@ async def running(settings: Settings) -> None:
         try:
             for url in targets:
                 async with httpx.AsyncClient(
-                    base_url=url, timeout=4, trust_env=False, follow_redirects=False
+                    event_hooks={"request": [add_reference]},
+                    base_url=url,
+                    timeout=4,
+                    trust_env=False,
+                    follow_redirects=False,
                 ) as client:
                     await verify_identity(client, settings)
             return
@@ -193,7 +203,13 @@ async def staging(
     duration = []
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(base_url=url, timeout=60, trust_env=False, follow_redirects=False) as client,
+        httpx.AsyncClient(
+            event_hooks={"request": [add_reference]},
+            base_url=url,
+            timeout=60,
+            trust_env=False,
+            follow_redirects=False,
+        ) as client,
     ):
         await verify_identity(client, settings)
         expect(await client.get("/health"), 200)

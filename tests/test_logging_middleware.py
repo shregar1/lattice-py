@@ -27,7 +27,7 @@ def document(tmp_path):
     app = create_app(Settings(local_directory=tmp_path, document_read=True))
     urn = str(uuid4())
     token = app.state.jwt.create_access_token("owner", user_type_code="ADMIN", tenant_urn="tenant")
-    with TestClient(app) as client:
+    with TestClient(app, headers={"X-Reference-ID": "test"}) as client:
         yield client, urn, {"authorization": f"Bearer {token}"}
 
 
@@ -107,7 +107,7 @@ def test_audit_failure_withholds_private_response(document, tmp_path):
 
 def test_local_shutdown_flushes_transactions(tmp_path):
     app = create_app(Settings(local_directory=tmp_path, metrics_token="m" * 40))
-    with TestClient(app) as client:
+    with TestClient(app, headers={"X-Reference-ID": "test"}) as client:
         # Probes and scrapes are counted by metrics and kept out of the table.
         assert client.get("/health").status_code == 200
         assert client.get("/ready").status_code == 200
@@ -145,7 +145,7 @@ async def test_postgres_middleware_persistence(tmp_path):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
             base_url="http://test",
-            headers={"authorization": f"Bearer {token}"},
+            headers={"X-Reference-ID": "test", "authorization": f"Bearer {token}"},
         ) as client:
             upload = await client.post(
                 APIDefinition.DOCUMENT_UPLOAD.url.format(urn=urn),

@@ -221,7 +221,11 @@ async def test_ready_exposes_boot_identity_only_to_authorized_checks(monkeypatch
     app = verify_release.production_app()
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost") as client,
+        httpx.AsyncClient(
+            headers={"X-Reference-ID": "test"},
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://localhost",
+        ) as client,
     ):
         for token in ("", "wrong"):
             response = await client.get("/ready", headers=verify_release.bearer(token))

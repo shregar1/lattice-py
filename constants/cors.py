@@ -27,7 +27,8 @@ class CORS(IConstant):
         HTTPHeader.IF_NONE_MATCH,
         HTTPHeader.IDEMPOTENCY_KEY,
         HTTPHeader.X_REQUEST_ID,
-        HTTPHeader.X_REFERENCE_URN,
+        HTTPHeader.X_REFERENCE_ID,
+        HTTPHeader.X_DEVICE_FINGERPRINT,
     )
     ALLOW_CREDENTIALS: Final[bool] = True
 

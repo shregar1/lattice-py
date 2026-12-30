@@ -21,7 +21,9 @@ async def test_only_completed_readiness_checks_advance_heartbeat(tmp_path, monke
     app = create_app(settings, storage=storage, records=storage)
     async with (
         app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client,
+        httpx.AsyncClient(
+            headers={"X-Reference-ID": "test"}, transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client,
     ):
 
         async def heartbeat():

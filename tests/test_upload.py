@@ -34,7 +34,7 @@ def _url():
 @pytest.fixture
 def client(tmp_path):
     app = create_app(Settings(local_directory=tmp_path), storage=Storage())
-    with TestClient(app) as client:
+    with TestClient(app, headers={"X-Reference-ID": "test"}) as client:
         token = app.state.jwt.create_access_token("admin", user_type_code="ADMIN")
         client.headers.update({"authorization": f"Bearer {token}"})
         yield client
@@ -56,7 +56,7 @@ def test_contract(client):
 def test_upload_and_duplicate(client, tmp_path):
     url = _url()
     files = {"file": ("subdir/abc.txt", b"hello", "application/octet-stream")}
-    r = client.post(url, files=files, headers={"x-request-id": "sample-id"})
+    r = client.post(url, files=files, headers={"x-reference-id": "sample-id"})
     assert r.status_code == 201, r.text
     body = APIDefinition.DOCUMENT_UPLOAD.response_model.model_validate(r.json())
     assert body.reference_urn == "sample-id"

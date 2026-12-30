@@ -95,7 +95,7 @@ class SimulationClient:
 
     def _headers(self, api: APIDTO, headers: Mapping[str, str]) -> dict[str, str]:
         generated = {
-            HTTPHeader.X_REFERENCE_URN: str(uuid4()),
+            HTTPHeader.X_REFERENCE_ID: str(uuid4()),
         }
         if api.method not in self.READ_METHODS:
             generated[HTTPHeader.IDEMPOTENCY_KEY] = str(uuid4())

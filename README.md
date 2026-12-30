@@ -2,6 +2,22 @@
 
 Lattice is a FastAPI backend with an admin document upload API. It runs locally with files and uses PostgreSQL and a private S3-compatible bucket in production.
 
+## Request headers
+
+Every HTTP API request, including health checks and login where applicable,
+must send one `X-Reference-ID`. Use 1–128 ASCII letters, digits or characters
+from `._:-`. A missing, duplicate or invalid reference returns HTTP 400.
+The server generates a transaction identifier for each attempt and returns it
+in `X-Transaction-ID` and `X-Transaction-URN`. Both `X-Reference-ID` and
+`X-Reference-URN` echo the validated client reference. Rejected references
+produce empty reference headers.
+
+Optional `Idempotency-Key` and `X-Device-Fingerprint` values are logged for
+correlation. Use opaque identifiers of up to 255 characters from
+`A-Z a-z 0-9 : . _ ~ + / = -` without spaces. Keep credentials and personal
+data out of these fields. Only `Idempotency-Key` is recognized for retries.
+Logging it alone does not prevent a repeated operation.
+
 ## Run locally
 
 Use Python 3.11 or newer and uv (CI pins uv 0.11.6). From a fresh checkout run
@@ -13,7 +29,7 @@ make simulate
 make run
 ```
 
-Open [the development API docs](http://127.0.0.1:8000/docs). `main:app` loads `.env` and builds the server with `application.create_app()`. The `lattice-api` command also runs it. With no service URLs or bucket configured, the development app writes a UUID-named `.bin` object and a `.json` metadata record under `LOCAL_DOCUMENT_DIR`. Signing keys left empty in development are random for each app instance.
+Configure your browser to send `X-Reference-ID` on loopback requests for both the docs and the schema. Open [the development API docs](http://127.0.0.1:8000/docs). `main:app` loads `.env` and builds the server with `application.create_app()`. The `lattice-api` command also runs it. With no service URLs or bucket configured, the development app writes a UUID-named `.bin` object and a `.json` metadata record under `LOCAL_DOCUMENT_DIR`. Signing keys left empty in development are random for each app instance.
 
 `make simulate` runs the API in memory with a temporary directory, its own signing keys and no remote services. It verifies missing credentials, a successful upload and a duplicate. The installed command is `lattice-simulate --strict`. Strict mode fails on errors, an empty suite or a missing API journey.
 
