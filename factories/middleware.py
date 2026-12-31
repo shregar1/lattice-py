@@ -24,10 +24,12 @@ from fastapi import FastAPI
 from abstractions.middleware import MiddlewareLayer
 from constants.layer.middleware import Middleware
 from constants.layer.service import Service
+from constants.layer.utility import Utility
 from constants.middleware.blacklist import BlacklistType
 from controllers.health.metrics import MonitoringMiddleware
 from dependencies.middleware import MiddlewareDependency
 from dependencies.service import ServiceDependency
+from dependencies.utility import UtilityDependency
 from factories.abstraction import IFactory
 from middlewares.access.agent import AgentAccessMiddleware
 from middlewares.access.blacklist import BlacklistMiddleware
@@ -38,6 +40,7 @@ from middlewares.encryption.ecdh import ECDHDecryptionMiddleware
 from middlewares.exception import ExceptionMiddleware
 from middlewares.logging.staff_access_log import StaffAccessLogMiddleware
 from middlewares.logging.transaction_log import TransactionLogMiddleware
+from middlewares.request.concurrency import HTTPConcurrencyMiddleware
 from middlewares.request.context import RequestContextMiddleware
 from middlewares.request.path import PathMiddleware
 from middlewares.request.payload_size import PayloadSizeMiddleware
@@ -84,6 +87,7 @@ class MiddlewareFactory(IFactory[MiddlewareLayer]):
         """
         return {
             Middleware.COMPRESSION: CompressionMiddleware,
+            Middleware.HTTP_CONCURRENCY: HTTPConcurrencyMiddleware,
             Middleware.UPLOAD_CONCURRENCY: UploadConcurrencyMiddleware,
             Middleware.PATH: PathMiddleware,
             Middleware.MONITORING: MonitoringMiddleware,
@@ -171,7 +175,13 @@ class MiddlewareFactory(IFactory[MiddlewareLayer]):
             apis=apis,
             service=ServiceDependency(Service.STAFF_ACCESS).resolve(repository=logs),
         )
-        install(Middleware.COMPRESSION)
+        install(
+            Middleware.COMPRESSION,
+            compressor=UtilityDependency(Utility.PAYLOAD_COMPRESSION).resolve(
+                algorithms=settings.http_compression,
+                minimum_bytes=settings.http_compression_min_bytes,
+            ),
+        )
         install(Middleware.UPLOAD_CONCURRENCY, max_concurrent=settings.max_concurrent_uploads)
         install(Middleware.WHITELIST)
         install(
@@ -191,6 +201,15 @@ class MiddlewareFactory(IFactory[MiddlewareLayer]):
         install(Middleware.WEBSOCKET_EXCEPTION)
         install(Middleware.PAYLOAD_SIZE)
         install(Middleware.PATH)
+        install(
+            Middleware.HTTP_CONCURRENCY,
+            max_in_flight=settings.max_in_flight,
+            budget=UtilityDependency(Utility.REQUEST_BUDGET).resolve(
+                maximum=settings.max_in_flight,
+                deadline=settings.read_timeout_seconds,
+                target_ms=settings.adaptive_target_ms,
+            ),
+        )
         install(Middleware.EXCEPTION)
         install(Middleware.MONITORING, token=settings.metrics_token)
         install(Middleware.TRANSACTION_LOG, writer=transactions)

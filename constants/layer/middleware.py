@@ -27,6 +27,7 @@ class Middleware(ILayerConstant):
 
     Attributes:
         COMPRESSION (str): Named value for compression.
+        HTTP_CONCURRENCY (str): HTTP request admission.
         UPLOAD_CONCURRENCY (str): Named value for upload concurrency.
         PATH (str): Named value for path.
         MONITORING (str): Named value for monitoring.
@@ -62,6 +63,7 @@ class Middleware(ILayerConstant):
     """
 
     COMPRESSION = "COMPRESSION"
+    HTTP_CONCURRENCY = "HTTP_CONCURRENCY"
     UPLOAD_CONCURRENCY = "UPLOAD_CONCURRENCY"
     PATH = "PATH"
     MONITORING = "MONITORING"

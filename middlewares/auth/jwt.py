@@ -107,6 +107,11 @@ class JWTAuthenticationMiddleware(IAuthMiddleware):
         Raises:
             None.
         """
+        if scope["type"] == "http" and (
+            scope["method"] == HTTPMethod.OPTIONS or self._is_public(HTTPConnection(scope))
+        ):
+            await self.app(scope, receive, send)
+            return
         if scope["type"] != "websocket":
             await super().__call__(scope, receive, send)
             return
@@ -150,8 +155,6 @@ class JWTAuthenticationMiddleware(IAuthMiddleware):
         Raises:
             None.
         """
-        if request.method == HTTPMethod.OPTIONS or self._is_public(request):
-            return await call_next(request)
         refusal = self._authenticate(request)
         if refusal is not None:
             return refusal

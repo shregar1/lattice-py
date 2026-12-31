@@ -17,15 +17,21 @@ Example:
     True
 """
 
+import re
+from time import perf_counter
 from typing import ClassVar
+from urllib.request import parse_http_list
 
 from constants.encoding.content_encoding import ContentEncoding
 from constants.middleware.compression import Compression
 from dependencies.exception import ExceptionDependency
+from dependencies.utility import UtilityDependency
 from exceptions.app import BadInputException
 from utilities.compression.abstraction import ICompressionUtility
 from utilities.compression.brotli import BrotliUtility
 from utilities.compression.gzip import GzipUtility
+from utilities.compression.zstd import ZstdUtility
+from utilities.performance import record_compression
 
 
 # Picks the way to compress that the other side understands.
@@ -35,11 +41,15 @@ class PayloadCompressionUtility(ICompressionUtility):
     Attributes:
         QUALITY (Any): Default compression quality used when no override is supplied.
         KINDS (ClassVar[dict[str, type[ICompressionUtility]]]): Named value for kinds.
+        providers (dict): Factory-selected compression utilities in preference order.
+        minimum_bytes (int): Minimum body size to compress when identity is allowed.
         entity (str): Name used to identify the component within its layer.
 
     Methods:
+        negotiate(accept, order) (tuple[str | None, bool]): Choose a coding and check identity fallback.
         choose(accept) (str | None): Choose payload compression utility.
-        pack(data, accept) (tuple[bytes, str | None]): Pack payload compression utility.
+        encode(data, accept) (tuple | None): Negotiate bytes with the configured factory providers.
+        pack(data, accept) (tuple[bytes, str | None]): Pack bytes with the default policy.
         unpack(data, encoding, limit=...) (bytes): Unpack payload compression utility.
         compress_now(data, quality=...) (bytes): Compress the payload synchronously with the requested quality.
         decompress_now(data, limit=...) (bytes): Return decompress now for PayloadCompressionUtility.
@@ -55,9 +65,67 @@ class PayloadCompressionUtility(ICompressionUtility):
     KINDS: ClassVar[dict[str, type[ICompressionUtility]]] = {
         ContentEncoding.BR: BrotliUtility,
         ContentEncoding.GZIP: GzipUtility,
+        ContentEncoding.ZSTD: ZstdUtility,
     }
 
-    # From the Accept-Encoding headers. None: send it as it is.
+    def __init__(
+        self, algorithms: str = Compression.DEFAULT, minimum_bytes: int = Compression.MINIMUM_BYTES
+    ) -> None:
+        """Resolve the configured codecs once per application.
+
+        Args:
+            algorithms (str): Server preferences in descending tie-break order.
+            minimum_bytes (int): Smallest buffered body worth compressing.
+
+        Returns:
+            None.
+
+        Raises:
+            ValueError: The configuration or a codec is unavailable.
+        """
+        order = Compression.order(algorithms, minimum_bytes)
+        self.providers = {name: UtilityDependency(Compression.PROVIDERS[name]).get_class() for name in order}
+        if ContentEncoding.ZSTD in self.providers:
+            self.providers[ContentEncoding.ZSTD].backend()
+        self.minimum_bytes = minimum_bytes
+
+    @staticmethod
+    def negotiate(accept: list[str], order: tuple[str, ...]) -> tuple[str | None, bool]:
+        """Apply client weights first, with server order breaking ties.
+
+        Args:
+            accept (list[str]): All Accept-Encoding field values.
+            order (tuple[str, ...]): Enabled server codings, most preferred first.
+
+        Returns:
+            tuple[str | None, bool]: Selected coding and whether identity is allowed.
+
+        Raises:
+            None.
+        """
+        weights: dict[str, float] = {}
+        for item in parse_http_list(",".join(accept).lower()):
+            name, _, params = item.strip().partition(";")
+            name = name.strip()
+            if not name:
+                continue
+            quality = 1.0
+            if params:
+                match = re.fullmatch(r"\s*q\s*=\s*(0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?)\s*", params)
+                quality = float(match[1]) if match else 0.0
+            # Never re-enable an explicitly refused coding from a duplicate field.
+            weights[name] = min(quality, weights.get(name, 1.0))
+        wildcard = weights.get("*", 0.0)
+        identity = weights.get("identity", 1.0 if weights.get("*") != 0 else 0.0) > 0
+        best, score = None, 0.0
+        for name in order:
+            quality = weights.get(name, wildcard)
+            if quality > score:
+                best, score = name, quality
+        if weights.get("identity", 0.0) > score:
+            best = None
+        return best, identity
+
     @classmethod
     def choose(cls, accept: list[str]) -> str | None:
         """Choose payload compression utility.
@@ -71,14 +139,7 @@ class PayloadCompressionUtility(ICompressionUtility):
         Raises:
             None.
         """
-        weights = cls._weights(accept)
-        best, best_weight = None, 0.0
-        for kind in cls.KINDS:
-            # "*" stands for every kind that is not named.
-            weight = weights.get(kind, weights.get("*", 0.0))
-            if weight > best_weight:
-                best, best_weight = kind, weight
-        return best
+        return cls.negotiate(accept, tuple(Compression.DEFAULT.split(",")))[0]
 
     # The body to send and its Content-Encoding. Small data, and data that does not get
     # smaller, stays as it is.
@@ -91,16 +152,39 @@ class PayloadCompressionUtility(ICompressionUtility):
             accept (list[str]): Accept.
 
         Returns:
-            tuple[bytes, str | None]: Pack result for PayloadCompressionUtility.
+            tuple[bytes, str | None]: Encoded bytes and the chosen coding.
+
+        Raises:
+            ValueError: No representation matches the request.
+        """
+        result = await cls().encode(data, accept)
+        if result is None:
+            raise ValueError("No acceptable response encoding")
+        return result
+
+    async def encode(self, data: bytes, accept: list[str]) -> tuple[bytes, str | None] | None:
+        """Run the selected library codec and measure the bytes that will be sent.
+
+        Args:
+            data (bytes): Unencoded buffered body.
+            accept (list[str]): All Accept-Encoding field values.
+
+        Returns:
+            tuple | None: Body and optional coding, or None when no representation is acceptable.
 
         Raises:
             None.
         """
-        kind = cls.choose(accept)
-        if kind is None or len(data) < Compression.MINIMUM_BYTES:
+        kind, identity = self.negotiate(accept, tuple(self.providers))
+        if kind is None:
+            return (data, None) if identity else None
+        if identity and len(data) < self.minimum_bytes:
             return data, None
-        packed = await cls.KINDS[kind].compress(data)
-        return (packed, kind) if len(packed) < len(data) else (data, None)
+        started = perf_counter()
+        packed = await self.providers[kind].compress(data)
+        result = (packed, kind) if not identity or len(packed) < len(data) else (data, None)
+        record_compression(kind, len(data), len(result[0]), perf_counter() - started)
+        return result
 
     @classmethod
     async def unpack(cls, data: bytes, encoding: str | None, limit: int = Compression.MAXIMUM_BYTES) -> bytes:
@@ -125,35 +209,6 @@ class PayloadCompressionUtility(ICompressionUtility):
         if kind not in cls.KINDS:
             raise ExceptionDependency.create(BadInputException, "This content encoding is not supported")
         return await cls.KINDS[kind].decompress(data, limit)
-
-    @staticmethod
-    def _weights(accept: list[str]) -> dict[str, float]:
-        """Return weights for PayloadCompressionUtility.
-
-        Args:
-            accept (list[str]): Accept.
-
-        Returns:
-            dict[str, float]: Weights returned to the caller.
-
-        Raises:
-            None.
-        """
-        weights: dict[str, float] = {}
-        for choice in ",".join(accept).lower().split(","):
-            name, *options = (part.strip() for part in choice.split(";"))
-            if not name:
-                continue
-            weight = 1.0
-            for option in options:
-                key, _, value = option.partition("=")
-                if key.strip() == "q":
-                    try:
-                        weight = float(value)
-                    except ValueError:
-                        weight = 0.0
-            weights[name] = weight if 0 <= weight <= 1 else 0.0
-        return weights
 
     @staticmethod
     def compress_now(data: bytes, quality: int = Compression.QUALITY) -> bytes:

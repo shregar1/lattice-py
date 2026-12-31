@@ -6,6 +6,26 @@
 4. Set up the scheduled job targets below. Run `promtool check config prometheus.yml` in the Prometheus configuration directory, reload the configuration, and confirm `up{job="lattice-api"}` is 1 for each worker. Route the `critical` and `warning` severity labels through Alertmanager.
 5. Import the [Grafana dashboard](../deploy/monitoring/lattice-dashboard.json) and select your Prometheus data source. Keep the job name `lattice-api` or update its selectors in both files. The pool panel requires PostgreSQL.
 
+## HTTP capacity
+
+Each worker admits up to `LATTICE_MAX_IN_FLIGHT` active HTTP handlers (64 by
+default). The local entry point and the supplied service unit accept up to
+`LATTICE_MAX_CONNECTIONS` open sockets (512 by default). Both settings must
+be positive integers and the socket count must cover the handler count.
+The upload limit and per-caller rate limits still apply independently.
+
+- An increase in `lattice_http_concurrency_rejections_total` means requests
+  received HTTP 503 with `Retry-After: 1` before body processing. These requests
+  still contribute to HTTP status counters and transaction logging. The
+  authenticated metrics scrape remains available on admitted sockets.
+- An increase in `lattice_connection_rejections_total` means new sockets were
+  closed at the transport limit. A client may report a socket error without
+  receiving an HTTP response. Existing sockets continue serving traffic.
+- Clients should honor `Retry-After` and use jitter. After a retryable 429 or
+  503 the listener pauses reads on that persistent socket for one second.
+  This applies only to bodyless HTTP/1.1 GET and HEAD requests. A request
+  with an unread body closes the connection after the response.
+
 ## Monitor the daily jobs
 
 The [backup](../deploy/lattice-backup.service), [reconciliation](../deploy/lattice-reconcile.service) and [log retention](../deploy/lattice-prune.service) units publish the last completion time and success flag from systemd's `SERVICE_RESULT` after each run. Each service writes a separate, atomically replaced `.prom` file under its own `StateDirectory`. These files contain only numeric samples and fixed job names. Keep backup data and service secrets private.

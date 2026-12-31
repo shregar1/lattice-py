@@ -15,6 +15,7 @@ File:
     test_dependencies.py: Test dependencies behavior.
     test_deployment.py: Test deployment behavior.
     test_device_hmac.py: Test device hmac behavior.
+    test_http_concurrency.py: Verify HTTP admission under load and connection reuse.
     test_import_order.py: Test import order behavior.
     test_layer_inheritance.py: Test layer inheritance behavior.
     test_layer_providers.py: Test layer providers behavior.

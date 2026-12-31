@@ -25,7 +25,9 @@ from constants.llm import LLMProvider
 from factories.abstraction import IFactory
 from utilities.agent_tool import AgentToolUtility
 from utilities.bytes import BytesUtility
+from utilities.cache.local import LocalCacheUtility
 from utilities.cache.redis import RedisUtility
+from utilities.compression import BrotliUtility, GzipUtility, PayloadCompressionUtility, ZstdUtility
 from utilities.crypto import CryptoUtility
 from utilities.crypto.ecdh import ECDHUtility
 from utilities.crypto.fernet import FernetCryptoUtility
@@ -36,6 +38,7 @@ from utilities.document.scanner import DocumentScanner
 from utilities.email.sendgrid import SendGridEmailUtility
 from utilities.email.smtp import SMTPEmailUtility
 from utilities.env import EnvUtility, first_env
+from utilities.export import ExportUtility
 from utilities.faker import FakerUtility
 from utilities.feature import FeatureUtility
 from utilities.hmac import DeviceHMAC
@@ -66,6 +69,9 @@ from utilities.otp.hex import HexOTPUtility
 from utilities.otp.passphrase import PassphraseOTPUtility
 from utilities.payments.razorpay import RazorpayGatewayUtility
 from utilities.payments.stripe import StripeGatewayUtility
+from utilities.performance.access_cache import AccessCacheUtility
+from utilities.performance.resilience import ResilientReadUtility
+from utilities.performance.runtime import RequestBudget
 from utilities.queue.sqs import SQSUtility
 from utilities.security.blacklist import BlacklistUtility
 from utilities.security.hashing import HashingUtility
@@ -125,13 +131,22 @@ class UtilityFactory(IFactory[UtilityLayer]):
             Utility.ALPHANUMERIC_OTP: AlphanumericOTPUtility,
             Utility.AZURE_OPENAI_LLM: AzureOpenAILLMUtility,
             Utility.BLACKLIST: BlacklistUtility,
+            Utility.BROTLI: BrotliUtility,
             Utility.BYTES: BytesUtility,
+            Utility.GZIP: GzipUtility,
+            Utility.PAYLOAD_COMPRESSION: PayloadCompressionUtility,
+            Utility.ZSTD: ZstdUtility,
             Utility.CLAUDE_LLM: ClaudeLLMUtility,
             Utility.CRYPTO: CryptoUtility,
             Utility.DEEPSEEK_LLM: DeepSeekLLMUtility,
             Utility.DIGIT_OTP: DigitOTPUtility,
             Utility.ECDH: ECDHUtility,
             Utility.ENV: EnvUtility,
+            Utility.RESILIENT_READ: ResilientReadUtility,
+            Utility.REQUEST_BUDGET: RequestBudget,
+            Utility.ACCESS_CACHE: AccessCacheUtility,
+            Utility.EXPORT: ExportUtility,
+            Utility.LOCAL_CACHE: LocalCacheUtility,
             Utility.FAKER: FakerUtility,
             Utility.FALLBACK_LLM: FallbackLLMUtility,
             Utility.FERNET_CRYPTO: FernetCryptoUtility,

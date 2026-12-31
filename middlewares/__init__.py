@@ -25,6 +25,7 @@ from middlewares.encryption import ECDHDecryptionMiddleware
 from middlewares.exception import ExceptionMiddleware
 from middlewares.logging import StaffAccessLogMiddleware, TransactionLogMiddleware
 from middlewares.request import (
+    HTTPConcurrencyMiddleware,
     PathMiddleware,
     PayloadSizeMiddleware,
     RequestContextMiddleware,
@@ -55,6 +56,7 @@ __all__ = [
     "ConditionalCacheMiddleware",
     "ECDHDecryptionMiddleware",
     "ExceptionMiddleware",
+    "HTTPConcurrencyMiddleware",
     "IMiddleware",
     "IValidationMiddleware",
     "InjectionValidationMiddleware",

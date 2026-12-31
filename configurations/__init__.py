@@ -7,6 +7,7 @@ File:
     abstraction.py: Define the common interface for configurations.
     runtime.py: Define settings behavior for IConfiguration.
     store.py: Define config store behavior for IConfiguration.
+    transport.py: Bound the number of sockets on the HTTP listener.
 
 Example:
     >>> from configurations import IConfiguration

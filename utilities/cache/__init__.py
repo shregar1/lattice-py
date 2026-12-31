@@ -5,6 +5,7 @@ Import shared names from utilities.cache and use the modules below for their imp
 File:
     __init__.py: Expose the package interface.
     abstraction.py: Define the common interface for utilities.cache.
+    local.py: Coalesce and cache scoped immutable results.
     redis.py: Provide reusable redis operations.
 
 Example:

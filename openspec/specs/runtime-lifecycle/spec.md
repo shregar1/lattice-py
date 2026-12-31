@@ -34,6 +34,12 @@ The service SHALL isolate request dependencies and share process resources acros
 ### Requirement: Response compression
 The server SHALL compress eligible buffered responses on negotiation.
 
+#### Scenario: Configurable encoding
+- **WHEN** a buffered GET is eligible and the client accepts several enabled codecs
+- **THEN** the factory-selected utility honors quality values and uses the configured order for ties
+- **AND** the response varies by Accept-Encoding and carries the correct length
+- **AND** an explicit refusal of every representation returns HTTP 406
+
 #### Scenario: Streamed response
 - **WHEN** a client accepts Brotli and requests a stream
 - **THEN** chunks pass through without buffering for compression
@@ -193,3 +199,21 @@ The application SHALL assemble middleware through its factory and supply depende
 #### Scenario: Request lifecycle
 - **WHEN** a request succeeds or fails
 - **THEN** the stack preserves security checks, audit behavior, correlation and cleanup
+
+### Requirement: Bounded HTTP overload and recovery
+The worker SHALL bound active handlers independently from open sockets. It SHALL return a
+correlated retryable refusal for a valid HTTP request when all handler slots are in use.
+
+#### Scenario: Concurrent requests exceed available handlers
+- **WHEN** every request slot is busy and a verified client submits another HTTP request
+- **THEN** the worker replies with 503 and a retry interval before dispatching the operation
+- **AND** the slots become available again on completion, failure or cancellation
+
+#### Scenario: Connection pressure
+- **WHEN** another socket arrives at the connection limit
+- **THEN** the worker closes the new socket and existing connections remain usable
+
+#### Scenario: Isolated capacity measurement
+- **WHEN** the local benchmark runs without an explicit server port
+- **THEN** each step uses a disposable loopback worker and fresh device credentials
+- **AND** the benchmark separates successful latency from rejections, checks recovery and reports a failing step when no reads succeed

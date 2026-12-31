@@ -14,7 +14,7 @@ Var:
 Example:
     >>> from middlewares.access.agent import AgentAccessMiddleware
     >>> from inspect import signature
-    >>> 'request' in signature(AgentAccessMiddleware.dispatch).parameters
+    >>> 'scope' in signature(AgentAccessMiddleware.__call__).parameters
     True
 """
 
@@ -54,12 +54,12 @@ class AgentAccessMiddleware(IAccessMiddleware):
         agent_tool_utility (Any): Agent tool utility.
 
     Methods:
-        dispatch(request, call_next) (Any): Dispatch agent access middleware.
+        None.
 
     Example:
         >>> from middlewares.access.agent import AgentAccessMiddleware
         >>> from inspect import signature
-        >>> 'request' in signature(AgentAccessMiddleware.dispatch).parameters
+        >>> 'scope' in signature(AgentAccessMiddleware.__call__).parameters
         True
     """
 
@@ -114,30 +114,17 @@ class AgentAccessMiddleware(IAccessMiddleware):
         Raises:
             None.
         """
-        if scope["type"] != "websocket":
-            await super().__call__(scope, receive, send)
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
             return
-        refusal = self._refusal(HTTPConnection(scope), HTTPMethod.WEBSOCKET)
-        if refusal is not None:
+        websocket = scope["type"] == "websocket"
+        refusal = self._refusal(HTTPConnection(scope), HTTPMethod.WEBSOCKET if websocket else scope["method"])
+        if refusal is None:
+            await self.app(scope, receive, send)
+        elif websocket:
             await refuse_websocket(refusal, scope, receive, send)
-            return
-        await self.app(scope, receive, send)
-
-    async def dispatch(self, request: Any, call_next: Any) -> Any:
-        """Dispatch agent access middleware.
-
-        Args:
-            request (Any): Incoming request and its scoped state.
-            call_next (Any): Next handler in the middleware chain.
-
-        Returns:
-            Any: Dispatch result for AgentAccessMiddleware.
-
-        Raises:
-            None.
-        """
-        refusal = self._refusal(request, request.method)
-        return refusal if refusal is not None else await call_next(request)
+        else:
+            await refusal(scope, receive, send)
 
     def _refusal(self, connection: HTTPConnection, method: str) -> Response | None:
         """Return refusal for AgentAccessMiddleware.

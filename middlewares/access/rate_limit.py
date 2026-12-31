@@ -254,6 +254,9 @@ class RateLimitMiddleware(IAccessMiddleware):
         Raises:
             None.
         """
+        if scope["type"] == "http" and route_path(scope) in {"/health", "/ready"}:
+            await self.app(scope, receive, send)
+            return
         if scope["type"] != "websocket":
             await super().__call__(scope, receive, send)
             return
@@ -277,8 +280,6 @@ class RateLimitMiddleware(IAccessMiddleware):
         Raises:
             None.
         """
-        if route_path(request.scope) in {"/health", "/ready"}:
-            return await call_next(request)
         refusal, headers = await self._consume(request, request.method)
         if refusal is not None:
             return refusal

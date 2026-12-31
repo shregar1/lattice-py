@@ -4,6 +4,146 @@
 
 Lattice is a FastAPI backend with an admin document upload API. It runs locally with files and uses PostgreSQL and a private S3-compatible bucket in production.
 
+## Compression and performance utilities
+
+`Settings.from_env()` reads `HTTP_COMPRESSION=br,gzip` and
+`HTTP_COMPRESSION_MIN_BYTES=1024` by default. Set `HTTP_COMPRESSION=zstd,br,gzip` to
+enable all codecs or `off` to disable compression. Client quality weights take priority.
+The server list breaks ties. Explicit refusals are respected. The middleware leaves
+streams, partial or encoded responses, cookies, digests and `no-transform` responses
+alone. Mark routes that return secrets with `Cache-Control: no-transform`.
+
+```python
+from constants.layer.utility import Utility
+from factories.utility import UtilityFactory
+
+factory = UtilityFactory()
+codec = factory.get_instance(Utility.PAYLOAD_COMPRESSION, algorithms="gzip,br", minimum_bytes=1024)
+
+
+async def encode_report(body: bytes):
+    return await codec.encode(body, ["br, gzip"])
+```
+
+The configured `encode` method returns a pair of bytes and the selected coding.
+A coding of `None` means uncompressed. A missing pair means the client refused
+every available representation. The middleware returns HTTP 406 in that case.
+The legacy class methods `pack` and `choose` use the default policy.
+
+| Factory constant | Implementation and scope |
+| --- | --- |
+| `GZIP`, `BROTLI`, `ZSTD` | Python gzip, the Brotli package and Python 3.14 compression.zstd or zstandard on earlier versions |
+| `LOCAL_CACHE` | cachetools TTLCache with LRU eviction and one computation per concurrent key |
+| `ACCESS_CACHE` | async-lru for concurrent reads with the same access scope and inputs. Include tenant, principal, permissions and resource version in the key. |
+| `RESILIENT_READ` | Tenacity bounds attempts on idempotent reads. Redis GET uses up to two calls in 1.25 s. Three exhausted calls open a five-second cooldown before a single probe. |
+| `REQUEST_BUDGET` | Application admission, asynchronous read deadlines and optional adaptive limits |
+| `EXPORT` | Write an authorized DuckDB-compatible relation to a new CSV, JSON or Parquet path. Supply the relation from the calling application. |
+
+The GET and HEAD deadline covers time to response headers. `HTTP_READ_TIMEOUT_SECONDS`
+defaults to 30. Set it to 0 to disable. Async cancellation propagates to awaiting work.
+Running native calls and worker threads may finish later. Writes and started streams
+are exempt. `HTTP_ADAPTIVE_TARGET_MS` defaults to 0 for fixed admission. With a
+positive target the limit adjusts every 32 successful or timed-out reads, within
+the configured hard cap. Changes never evict an admitted request.
+
+The protected metrics endpoint includes Prometheus counters for compression bytes,
+operation timings for database checkout and queries, event-loop delay, worker CPU
+and resident memory via psutil. OpenTelemetry spans use the configured provider.
+An application must configure an SDK and exporter to send spans to a collector.
+No collector is contacted by default.
+
+## Local wrk benchmark
+
+Install native `wrk` (`brew install wrk` on macOS). The default command starts a disposable
+worker on `127.0.0.1` for each step and issues its own temporary credentials. The worker
+receives no live database URLs, signing keys or tokens. Run from the repository root.
+
+```sh
+make wrk
+make wrk WRK_ARGS="--mode overload -c 64 128 256 512 1024 2048 -t 8 -d 5"
+make wrk-stress
+make wrk-sockets
+```
+
+`make wrk-stress` runs 1, 32, 64, 65, 100, 256, 512, 1,024 and 2,048 connections for
+30 seconds each. Use `WRK_ARGS="--dry-run"` to preview the plan. When the requested thread
+count does not divide the connection count, the runner uses the largest smaller divisor.
+
+`make wrk-sockets` runs the 256, 512, 1,024 and 2,048 connection steps with eight threads
+for 30 seconds each. The service and its isolated worker both use the asyncio
+selector loop on every system to accept queued connections in batches. This trades some
+throughput for admission under load. For macOS socket budgets above 1,024, a dedicated thread
+accepts TCP connections and sends batches to the same asyncio worker. A reservation
+counts against the socket cap from acceptance through disconnect, including queue time.
+The initial header deadline also starts at acceptance. The default 512-socket service
+continues using the regular asyncio listener. The listen backlog is a request to the OS, separate from the
+accepted socket limit and the handler limit. The kernel can clamp that request.
+
+Compare the worker's peak admitted sockets with the requested concurrency. The worker
+includes preflight and recovery connections in its accepted total. It reports the time
+from first admission to peak, capacity refusals, header and idle expirations, closes
+without a request, and transport exceptions. The client reports its own errors independently.
+Both socket errors and client timeouts fail the run even if the recovery request succeeds.
+Run one sweep at a time. Check the `acceptor` field, time to peak and `max_handoff_s`.
+Compare the first and last transport error times with the end of the client run. A
+reset during teardown is counted separately from a failed client read. Confirm that
+`queue_rejected` and `handoff_errors` stay at zero.
+
+The default GET exercises `/health`. Use `--path /ready` to check the disposable app's readiness.
+Both probes already have a rate-limit exemption and still require the signed device header.
+These probes measure HTTP and middleware behavior. They do not exercise document storage or uploads.
+
+One worker admits 64 simultaneous HTTP handlers and 512 open connections by default.
+Set `LATTICE_MAX_IN_FLIGHT` and `LATTICE_MAX_CONNECTIONS` to change these limits together.
+An excess request receives a correlated 503 and `Retry-After: 1`. A new connection over the
+socket limit closes immediately. The separate upload limit remains in force.
+
+The capacity profile allows at least 512 sockets and reserves 64 spare sockets above the
+requested client count when needed. This lets the load generator exercise the 64-handler limit
+without exhausting the connection budget first. Use the policy profile to test the normal limits.
+
+```sh
+make wrk WRK_ARGS="--policy -c 64 65 512 -d 5"
+```
+
+HTTP 429 and 503 responses ask the client to retry later. The server paces immediate retries
+on reusable connections for one second after sending the rejection. Above 512 connections,
+policy mode can report socket errors because the worker closes surplus connections.
+
+Compare successful requests per second and 2xx latency across steps. The native distribution
+mixes successes and rejections. The Lua script also reports separate p50, p95 and p99 values
+using echoed request references and histogram bins with 0.5% relative precision. The runner checks a fresh read after each step and exits
+nonzero on socket errors, unexpected responses, missing measurements, zero successes or failed
+recovery. A 503 alone does not establish that the server recovered.
+
+To use an existing development server, pass `--port 8000` and set `LATTICE_DEVICE_FINGERPRINT`
+to an issued credential. Attached steps share the server's limits and configuration.
+Readiness may contact its configured stores.
+
+### Compare compression and load profiles
+
+Run `uv sync --locked` before benchmarking. The compression profile uses a disposable
+authenticated JSON fixture at `/_bench/payload`. The regular server never registers this
+route. Each preflight checks the actual coding and the decoded bytes. The default comparison
+requests identity, Gzip, Brotli and Zstandard separately. A configured allowlist also applies
+to the isolated worker, so select matching codecs when overriding it.
+
+```sh
+make wrk-compression
+HTTP_COMPRESSION=gzip make wrk-compression WRK_ENCODINGS="identity gzip"
+make wrk-sustained
+make wrk-spike
+make wrk-soak
+```
+
+Normal load fails on any 429 or 503, fewer than `--min-rps` successful requests per second
+or a successful p99 above `--max-p99-ms`. Defaults are 1 request/s and 250 ms.
+CI uses a 25 request/s floor on the synthetic payload. Overload runs allow controlled
+rejections and still fail on socket errors or failed recovery. The spike profile checks
+normal load before and after a high-concurrency step on one worker. The soak profile
+keeps one worker alive for five two-minute steps. Compare successful latency and CPU
+alongside wire bytes. A smaller body alone does not establish a faster response.
+
 ## Request headers
 
 Every HTTP API request, including health checks and login where applicable,
@@ -135,7 +275,7 @@ The [release runbook](docs/release.md) covers the locked wheel, Linux service, s
 2. Configure `DATABASE_URL` with one explicit host and database, and `STORAGE_BUCKET` with a private bucket. Grant the service permission to check the bucket, write and read objects and delete failed uploads. Use workload credentials or both storage key settings. Set `STORAGE_REGION` and, for custom S3 endpoints, `STORAGE_ENDPOINT_URL`. Generic SDK endpoint overrides are ignored to keep the binding consistent.
 3. Set independent random `JWT_SECRET` and `JWT_REFRESH_SECRET` values of at least 32 bytes each. Share the appropriate keys with the trusted issuer and across workers. The API expects HS256 bearer tokens and has no public login or token endpoint. Required claims are `sub`, `iss` (default `lattice`), `aud` (default `lattice-api`), `iat`, `exp`, `jti` and `type=access`. Uploads require `user_type_code=ADMIN`. The subject owns the document. Include `tenant_urn` when applying tenant policy.
 4. Follow the [first installation and upgrade procedure](docs/release.md#first-installation-or-upgrade-from-an-unmanaged-release). Back up existing data, confirm the migration and runtime targets match, apply migrations and provision the storage binding once. The application needs SELECT on `public.lattice_storage`, SELECT and INSERT on `public.document`, USAGE on its ID sequence and SELECT, INSERT and DELETE on `public.upload_attempt`, plus INSERT on `public.transaction_log` and `public.staff_access_log`. Only the provisioning role should insert the binding. Append numbered migrations and leave released SQL unchanged.
-5. Run the ASGI server behind your TLS ingress. For a same-host proxy use `.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log`. `deploy/nginx.conf` is an example of the ingress. Set `TRUSTED_PROXY_CIDRS` to the ingress addresses that supply client IPs. Set ingress timeouts, rate limits, HTTPS headers and an aggregate request limit with room for multipart overhead. Budget temporary disk and memory for concurrent uploads. Each validated file is read into memory before storage.
+5. Run the ASGI server behind your TLS ingress. For a same-host proxy use `.venv/bin/python -I -m scripts.serve_release` from the installed release. `deploy/nginx.conf` is an example of the ingress. Set `TRUSTED_PROXY_CIDRS` to the ingress addresses that supply client IPs. Set ingress timeouts, rate limits, HTTPS headers and an aggregate request limit with room for multipart overhead. Budget temporary disk and memory for concurrent uploads. Each validated file is read into memory before storage.
 6. Check `GET /health` for liveness and `GET /ready` for readiness. Both are public. Readiness returns 503 on failed storage or metadata checks, or before the first configured blacklist load. Test one real staging upload and confirm its object and row before promoting the release. Monitor latency, 5xx responses, policy refresh failures and upload cleanup logs.
 
 For rollback, drain the new workers and restore the previous application release. Keep the additive schema and uploaded objects. Object storage and SQL commit separately. Each PostgreSQL upload reserves a durable key before PUT. Confirmed conflicts clean up only their own object. Uncertain attempts are preserved for reconciliation. Start with `python -m scripts.reconcile_uploads` in report-only mode and follow the [recovery procedure](docs/release.md#reconcile-documents).
@@ -157,7 +297,7 @@ Successful admin reads of document metadata, including MCP reads, require a comm
 ## Fail-safe start and shared helpers
 
 - **Start** — `FeatureUtility` checks the settings first. A missing critical one ends the program with exit code 1 and a list of what to fix. Optional features without settings stay off and are logged. Call `FeatureUtility.require(Feature.EMAIL)` where code cannot go on without one. The caller gets a 503.
-- **Compression** — `GzipUtility`, `BrotliUtility` and `PayloadCompressionUtility`, which picks one from `Accept-Encoding`. Unpacking stops at a size limit.
+- **Compression** — `PayloadCompressionUtility` delegates to the configured Gzip, Brotli and Zstandard utilities. Unpacking stops at a size limit.
 - **Attack prevention** — in `utilities/security/`: attempt limits per account and single-use codes, look-alike names, slow patterns, XML and text with blanks.
   - Already connected: request framing, dangerous field names in request DTOs, look-alike email addresses, Word files with a document type, WebSocket cookies without an origin, and the allowed token algorithms.
   - To call where you add the feature: `AttemptGuardUtility` at sign-in, `ExternalIdentityUtility` for OAuth, `SamlAssertionUtility` with a maintained signature library, `GraphQLLimitUtility` before a query runs.

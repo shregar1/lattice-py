@@ -24,9 +24,12 @@ from time import monotonic
 from typing import Any
 
 from redis.asyncio import Redis
+from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError
 from redis.exceptions import TimeoutError as RedisTimeout
 
+from constants.layer.utility import Utility
+from dependencies.utility import UtilityDependency
 from utilities.cache.abstraction import ICacheUtility
 from utilities.env import first_env
 
@@ -104,6 +107,7 @@ class RedisUtility(ICacheUtility):
         self.prefix = prefix or first_env("REDIS_PREFIX", default="lattice:")
         if url is None:
             url = first_env("REDIS_URL")
+        self._reads = UtilityDependency(Utility.RESILIENT_READ).resolve()
         self._owns_client = client is None
         self.client = (
             client
@@ -197,10 +201,12 @@ class RedisUtility(ICacheUtility):
         key = self._key(key)
         if self.client is not None:
             try:
-                value = await self.client.get(key)
+                value = await self._reads.read(
+                    lambda: self.client.get(key), (RedisConnectionError, RedisTimeout)
+                )
                 self._memory.pop(key, None)
                 return None if value is None else json.loads(value)
-            except RedisError as exc:
+            except (RedisError, ConnectionError, TimeoutError) as exc:
                 self._warn(exc)
         value = self._memory_get(key)
         return None if value is None else json.loads(value)
