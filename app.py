@@ -49,6 +49,7 @@ from factories.middleware import MiddlewareFactory
 from repositories.blacklist import BlacklistRepository
 from services.upload import Records, Storage
 from utilities.cache.redis import close_redis
+from utilities.performance import monitor_loop
 from utilities.request.client import trusted_proxies
 from utilities.request.response import (
     handle_database_error,
@@ -171,11 +172,13 @@ class Application(FastAPI):
                     await blacklist.start(blacklist_repository)
                 await logs.initialize()
                 await stack.enter_async_context(transactions.running())
+                await stack.enter_async_context(monitor_loop())
                 yield
 
         super().__init__(
             title=settings.title, lifespan=lifespan, openapi_url=None if production else "/openapi.json"
         )
+        self.state.max_connections = settings.max_connections
         self.state.storage = storage or s3 or local
         self.state.records = records or (
             RepositoryDependency(Repository.UPLOAD).resolve(

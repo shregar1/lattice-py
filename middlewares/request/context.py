@@ -14,13 +14,17 @@ Var:
 Example:
     >>> from middlewares.request.context import RequestContextMiddleware
     >>> from inspect import signature
-    >>> 'request' in signature(RequestContextMiddleware.dispatch).parameters
+    >>> 'scope' in signature(RequestContextMiddleware.__call__).parameters
     True
 """
 
 import time
 from typing import Any
 from uuid import uuid4
+
+from starlette.datastructures import MutableHeaders
+from starlette.requests import Request
+from starlette.types import Message, Receive, Scope, Send
 
 from abstractions.dependency import dependency_scope
 from constants.middleware import MiddlewareHeader
@@ -42,12 +46,12 @@ class RequestContextMiddleware(IRequestMiddleware):
         signer (DeviceHMAC): Signer.
 
     Methods:
-        dispatch(request, call_next) (Any): Dispatch request context middleware.
+        None.
 
     Example:
         >>> from middlewares.request.context import RequestContextMiddleware
         >>> from inspect import signature
-        >>> 'request' in signature(RequestContextMiddleware.dispatch).parameters
+        >>> 'scope' in signature(RequestContextMiddleware.__call__).parameters
         True
     """
 
@@ -82,21 +86,26 @@ class RequestContextMiddleware(IRequestMiddleware):
             None.
         """
         with dependency_scope(getattr(scope.get("app"), "dependency_overrides", {})):
-            await super().__call__(scope, receive, send)
+            if scope["type"] == "http":
+                await self._http(scope, receive, send)
+            else:
+                await self.app(scope, receive, send)
 
-    async def dispatch(self, request: Any, call_next: Any) -> Any:
-        """Dispatch request context middleware.
+    async def _http(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Verify correlation and keep the request scope alive through the final send.
 
         Args:
-            request (Any): Incoming request and its scoped state.
-            call_next (Any): Next handler in the middleware chain.
+            scope (Scope): Request metadata.
+            receive (Receive): Read an ASGI event.
+            send (Send): Forward an ASGI event.
 
         Returns:
-            Any: Response returned to the caller.
+            None.
 
         Raises:
             None.
         """
+        request = Request(scope)
         started_at = time.perf_counter()
         urn = str(uuid4())
         fields, error = verified_headers(request.headers, self.signer)
@@ -122,6 +131,26 @@ class RequestContextMiddleware(IRequestMiddleware):
             "user_agent": request.headers.get("user-agent"),
             "api_name": route_path(request.scope),
         }
+
+        async def correlate(message: Message) -> None:
+            """Attach transaction metadata once without wrapping the response stream.
+
+            Args:
+                message (Message): Outgoing ASGI event.
+
+            Returns:
+                None.
+
+            Raises:
+                None.
+            """
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.update(correlation_headers(urn, reference))
+                duration = (time.perf_counter() - started_at) * 1000
+                headers[MiddlewareHeader.RESPONSE_TIME] = f"{duration:.2f}"
+            await send(message)
+
         set_request_context(**values)
         try:
             for key, value in values.items():
@@ -135,11 +164,8 @@ class RequestContextMiddleware(IRequestMiddleware):
                 if error:
                     logger.warning("Rejected request: {}", error)
                     response = error_response(400, "BAD_REQUEST", error)
+                    await response(scope, receive, correlate)
                 else:
-                    response = await call_next(request)
+                    await self.app(scope, receive, correlate)
         finally:
             clear_request_context()
-        response.headers.update(correlation_headers(urn, reference))
-        duration = (time.perf_counter() - started_at) * 1000
-        response.headers[MiddlewareHeader.RESPONSE_TIME] = f"{duration:.2f}"
-        return response

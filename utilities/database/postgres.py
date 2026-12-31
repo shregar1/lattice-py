@@ -19,7 +19,7 @@ Example:
 
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from contextvars import ContextVar
 from functools import lru_cache
 from typing import Any, NamedTuple
@@ -31,6 +31,7 @@ from constants.layer.utility import Utility
 from dependencies.utility import UtilityDependency
 from utilities.database.abstraction import IDatabaseUtility
 from utilities.env import first_env
+from utilities.performance import measure
 
 
 class _Timeouts(NamedTuple):
@@ -245,7 +246,9 @@ class PostgresDatabaseUtility(IDatabaseUtility):
         task = asyncio.current_task()
         if task is None:
             raise RuntimeError("A PostgreSQL transaction requires an asyncio task")
-        async with self.engine.begin() as connection:
+        async with AsyncExitStack() as stack:
+            with measure("db_checkout"):
+                connection = await stack.enter_async_context(self.engine.begin())
             token = self._active.set((task, connection))
             try:
                 yield connection
@@ -265,7 +268,8 @@ class PostgresDatabaseUtility(IDatabaseUtility):
             None.
         """
         async with self.transaction() as connection:
-            return list((await connection.execute(query)).mappings())
+            with measure("db_query"):
+                return list((await connection.execute(query)).mappings())
 
     async def fetch_one(self, query: Executable) -> RowMapping | None:
         """Fetch one.
@@ -280,7 +284,8 @@ class PostgresDatabaseUtility(IDatabaseUtility):
             None.
         """
         async with self.transaction() as connection:
-            return (await connection.execute(query)).mappings().first()
+            with measure("db_query"):
+                return (await connection.execute(query)).mappings().first()
 
     # The number of rows changed.
     async def execute(self, query: Executable) -> int:
@@ -296,7 +301,8 @@ class PostgresDatabaseUtility(IDatabaseUtility):
             None.
         """
         async with self.transaction() as connection:
-            return (await connection.execute(query)).rowcount
+            with measure("db_query"):
+                return (await connection.execute(query)).rowcount
 
     @property
     def entity(self) -> str:

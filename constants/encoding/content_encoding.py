@@ -26,6 +26,7 @@ class ContentEncoding(IEncodingConstant):
     """Define the supported values for content encoding.
 
     Attributes:
+        ZSTD (Final[str]): Zstandard content coding.
         GZIP (Final[str]): Named value for gzip.
         DEFLATE (Final[str]): Named value for deflate.
         BR (Final[str]): Named value for br.
@@ -41,6 +42,7 @@ class ContentEncoding(IEncodingConstant):
         True
     """
 
+    ZSTD: Final[str] = "zstd"
     GZIP: Final[str] = "gzip"
     DEFLATE: Final[str] = "deflate"
     BR: Final[str] = "br"

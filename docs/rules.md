@@ -413,6 +413,7 @@ configurations/notification/__init__.py  # Export INotificationConfiguration
 configurations/notification/abstraction.py  # Define INotificationConfiguration from IStoredConfiguration
 configurations/runtime.py  # Configure Settings
 configurations/store.py  # Configure ConfigStore
+configurations/transport.py  # Bound accepted sockets and pace retries
 
 ```
 
@@ -811,6 +812,7 @@ middlewares/logging/staff_access_log.py  # Implement StaffAccessLogMiddleware
 middlewares/logging/transaction_log.py  # Implement TransactionLogMiddleware
 middlewares/request/__init__.py  # Export IRequestMiddleware
 middlewares/request/abstraction.py  # Define IRequestMiddleware from IMiddleware
+middlewares/request/concurrency.py  # Bound active HTTP requests
 middlewares/request/context.py  # Implement RequestContextMiddleware
 middlewares/request/path.py  # Implement PathMiddleware
 middlewares/request/payload_size.py  # Implement PayloadRejected, BodyCounter, MultipartCounter and others
@@ -1041,6 +1043,7 @@ scripts/provision_blacklist.py  # Provide provision
 scripts/prune_logs.py  # Provide main
 scripts/reconcile_uploads.py  # Provide reconcile, main
 scripts/release_identity.py  # Implement ReleaseIdentity
+scripts/serve_release.py  # Start the production HTTP listener
 scripts/simulation/__init__.py  # Export ISimulationScript
 scripts/simulation/__main__.py  # Launch simulation as a module
 scripts/simulation/abstraction.py  # Define ISimulationScript from IScript
@@ -1239,6 +1242,7 @@ tests/test_database_integration.py  # Test database integration
 tests/test_dependencies.py  # Test dependencies
 tests/test_deployment.py  # Test deployment
 tests/test_device_hmac.py  # Test device hmac
+tests/test_http_concurrency.py  # Test HTTP admission and connection reuse
 tests/test_import_order.py  # Test import order
 tests/test_layer_inheritance.py  # Test layer inheritance
 tests/test_layer_providers.py  # Test layer providers

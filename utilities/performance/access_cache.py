@@ -18,13 +18,13 @@ Example:
     True
 """
 
-import asyncio
 import hashlib
 import json
-import time
-from collections import OrderedDict
 from collections.abc import Awaitable, Callable
+from math import isfinite
 from typing import Any
+
+from async_lru import alru_cache
 
 from utilities.performance.abstraction import IPerformanceUtility
 
@@ -53,7 +53,7 @@ class AccessCacheUtility(IPerformanceUtility):
 
     def __init__(
         self,
-        seconds: float,
+        seconds: float = 60,
         maximum: int = 1000,
         *args: Any,
         **kwargs: Any,
@@ -70,13 +70,14 @@ class AccessCacheUtility(IPerformanceUtility):
             None.
 
         Raises:
-            None.
+            ValueError: The entry count or lifetime is invalid.
         """
         super().__init__(*args, **kwargs)
+        if not isfinite(seconds) or seconds <= 0 or type(maximum) is not int or maximum <= 0:
+            raise ValueError("Use a positive finite TTL and positive integer capacity")
         self.seconds = seconds
         self.maximum = maximum
-        self._answers: OrderedDict[str, tuple[float, Any]] = OrderedDict()
-        self._running: dict[str, asyncio.Task[Any]] = {}
+        self._lookup = alru_cache(maxsize=maximum, ttl=seconds, key=lambda key, make: key)(self._compute)
 
     # access: everything that decides what this person may see, such as tenant, user and scopes.
     # inputs: everything else that changes the answer.
@@ -123,15 +124,7 @@ class AccessCacheUtility(IPerformanceUtility):
             None.
         """
         key = self.key(name, access, inputs)
-        ends, answer = self._answers.get(key, (0.0, None))
-        if ends > time.monotonic():
-            self._answers.move_to_end(key)
-            return answer
-        if key not in self._running:
-            task = asyncio.ensure_future(self._make(key, make))
-            self._running[key] = task
-            task.add_done_callback(lambda _: self._running.pop(key, None))
-        return await asyncio.shield(self._running[key])
+        return await self._lookup(key, make)
 
     def clear(self) -> None:
         """Clear access cache utility.
@@ -145,28 +138,23 @@ class AccessCacheUtility(IPerformanceUtility):
         Raises:
             None.
         """
-        self._answers.clear()
+        self._lookup.cache_clear()
 
-    # An error is not kept.
-    async def _make(self, key: str, make: Callable[[], Awaitable[Any]]) -> Any:
-        """Return make for AccessCacheUtility.
+    @staticmethod
+    async def _compute(key: str, make: Callable[[], Awaitable[Any]]) -> Any:
+        """Compute a miss without retaining the caller's function as a cache key.
 
         Args:
-            key (str): Lookup key for the requested entry.
-            make (Callable[[], Awaitable[Any]]): Make.
+            key (str): Access-scoped request key used by async-lru.
+            make (Callable): Factory for the shared immutable value.
 
         Returns:
-            Any: Answer returned to the caller.
+            Any: Completed value for the permitted access scope.
 
         Raises:
             None.
         """
-        answer = await make()
-        self._answers[key] = (time.monotonic() + self.seconds, answer)
-        self._answers.move_to_end(key)
-        while len(self._answers) > self.maximum:
-            self._answers.popitem(last=False)
-        return answer
+        return await make()
 
     @property
     def entity(self) -> str:

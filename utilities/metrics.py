@@ -25,6 +25,10 @@ from datetime import UTC, datetime
 from threading import Lock
 from typing import Any
 
+from prometheus_client import generate_latest
+
+from utilities.performance.runtime import REGISTRY
+
 _LOCK = Lock()
 _COUNTERS = Counter(
     dict.fromkeys(
@@ -33,6 +37,8 @@ _COUNTERS = Counter(
             "upload_claim_release_failures",
             "upload_cleanup_failures",
             "upload_concurrency_rejections",
+            "http_concurrency_rejections",
+            "connection_rejections",
             "blacklist_refresh_failures",
             "blacklist_stale",
             "rate_limit_fallbacks",
@@ -129,4 +135,4 @@ def exposition(state: Any) -> str:
         gauges["postgres_connection_limit"] = state.database.pool_size + state.database.max_overflow
     for name, value in gauges.items():
         lines.extend((f"# TYPE lattice_{name} gauge", f"lattice_{name} {value}"))
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n" + generate_latest(REGISTRY).decode("utf-8")

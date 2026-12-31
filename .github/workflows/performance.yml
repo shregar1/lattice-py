@@ -1,0 +1,32 @@
+name: Local HTTP performance
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  normal-load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+      - name: Install the native client and locked runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wrk
+          uv sync --locked --no-install-project
+      - name: Verify success rate, throughput, p99, byte savings and decoded content
+        run: |
+          make wrk-compression PYTHON=".venv/bin/python -Bu" \
+            WRK_ENCODINGS="identity gzip br zstd" \
+            WRK_ARGS="-c 4 -t 2 -d 3 --min-rps 25 --max-p99-ms 250"

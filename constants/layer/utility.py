@@ -36,6 +36,10 @@ class Utility(ILayerConstant):
         ALPHANUMERIC_OTP (Final[str]): Named value for alphanumeric otp.
         AZURE_OPENAI_LLM (Final[str]): Named value for azure openai llm.
         BLACKLIST (Final[str]): Named value for blacklist.
+        BROTLI (Final[str]): Brotli provider.
+        GZIP (Final[str]): Gzip provider.
+        ZSTD (Final[str]): Zstandard provider.
+        PAYLOAD_COMPRESSION (Final[str]): Negotiated response compressor.
         BYTES (Final[str]): Named value for bytes.
         CLAUDE_LLM (Final[str]): Named value for claude llm.
         CRYPTO (Final[str]): Named value for crypto.
@@ -43,6 +47,11 @@ class Utility(ILayerConstant):
         DIGIT_OTP (Final[str]): Named value for digit otp.
         ECDH (Final[str]): Named value for ecdh.
         ENV (Final[str]): Named value for env.
+        RESILIENT_READ (Final[str]): Bind one dependency retry policy.
+        REQUEST_BUDGET (Final[str]): Apply request deadlines and admission limits.
+        ACCESS_CACHE (Final[str]): Scope cached tasks by authorization context.
+        EXPORT (Final[str]): Write bounded files from tabular relations.
+        LOCAL_CACHE (Final[str]): Coalesce immutable results in synchronous code.
         FAKER (Final[str]): Named value for faker.
         FALLBACK_LLM (Final[str]): Named value for fallback llm.
         FERNET_CRYPTO (Final[str]): Named value for fernet crypto.
@@ -103,6 +112,10 @@ class Utility(ILayerConstant):
     ALPHANUMERIC_OTP: Final[str] = "ALPHANUMERIC_OTP"
     AZURE_OPENAI_LLM: Final[str] = "AZURE_OPENAI_LLM"
     BLACKLIST: Final[str] = "BLACKLIST"
+    BROTLI: Final[str] = "BROTLI"
+    GZIP: Final[str] = "GZIP"
+    ZSTD: Final[str] = "ZSTD"
+    PAYLOAD_COMPRESSION: Final[str] = "PAYLOAD_COMPRESSION"
     BYTES: Final[str] = "BYTES"
     CLAUDE_LLM: Final[str] = "CLAUDE_LLM"
     CRYPTO: Final[str] = "CRYPTO"
@@ -110,6 +123,11 @@ class Utility(ILayerConstant):
     DIGIT_OTP: Final[str] = "DIGIT_OTP"
     ECDH: Final[str] = "ECDH"
     ENV: Final[str] = "ENV"
+    RESILIENT_READ: Final[str] = "RESILIENT_READ"
+    REQUEST_BUDGET: Final[str] = "REQUEST_BUDGET"
+    ACCESS_CACHE: Final[str] = "ACCESS_CACHE"
+    EXPORT: Final[str] = "EXPORT"
+    LOCAL_CACHE: Final[str] = "LOCAL_CACHE"
     FAKER: Final[str] = "FAKER"
     FALLBACK_LLM: Final[str] = "FALLBACK_LLM"
     FERNET_CRYPTO: Final[str] = "FERNET_CRYPTO"

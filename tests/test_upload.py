@@ -573,7 +573,7 @@ def test_tenant_and_expiry_isolation(client, tmp_path):
 
 
 def test_overlapping_requests_only_scan_once(client):
-    """Verify that overlapping requests only scan once.
+    """Keep reads available during a blocked upload and reject an overlapping duplicate.
 
     Args:
         client (Any): Client used to communicate with the underlying service.
@@ -625,14 +625,28 @@ def test_overlapping_requests_only_scan_once(client):
         """
         return client.post(url, files={"file": ("a.txt", b"hello")}, headers={"Idempotency-Key": "same"})
 
-    with ThreadPoolExecutor(1) as pool:
+    with ThreadPoolExecutor(max_workers=10) as pool:
         first = pool.submit(send)
         try:
             assert started.wait(5)
+            paths = ("/health", "/ready") * 4
+            reads = [
+                pool.submit(client.get, path, headers={"x-reference-id": f"read-{index}"})
+                for index, path in enumerate(paths)
+            ]
             assert send().status_code == 409
+            for index, future in enumerate(reads):
+                response = future.result(timeout=5)
+                assert response.status_code == 200
+                assert response.headers["x-reference-id"] == f"read-{index}"
+                if paths[index] == "/ready":
+                    assert response.json() == {"status": "ready"}
+            assert client.app.state.storage.writes == 0
         finally:
             release.set()
-        assert first.result().status_code == 201
+        assert first.result(timeout=10).status_code == 201
     assert send().headers["Idempotency-Replayed"] == "true"
     scanner.scan.assert_awaited_once()
     assert client.app.state.storage.writes == 1
+    assert list(client.app.state.storage.objects.values()) == [(b"hello", "text/plain")]
+    assert client.get("/ready").status_code == 200

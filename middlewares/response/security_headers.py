@@ -14,11 +14,12 @@ Var:
 Example:
     >>> from middlewares.response.security_headers import SecurityHeadersMiddleware
     >>> from inspect import signature
-    >>> 'request' in signature(SecurityHeadersMiddleware.dispatch).parameters
+    >>> 'scope' in signature(SecurityHeadersMiddleware.__call__).parameters
     True
 """
 
-from typing import Any
+from starlette.datastructures import MutableHeaders
+from starlette.types import Message, Receive, Scope, Send
 
 from constants.middleware import MiddlewareHeader
 from middlewares.response.abstraction import IResponseMiddleware
@@ -31,31 +32,51 @@ class SecurityHeadersMiddleware(IResponseMiddleware):
         None.
 
     Methods:
-        dispatch(request, call_next) (Any): Dispatch security headers middleware.
+        None.
 
     Example:
         >>> from middlewares.response.security_headers import SecurityHeadersMiddleware
         >>> from inspect import signature
-        >>> 'request' in signature(SecurityHeadersMiddleware.dispatch).parameters
+        >>> 'scope' in signature(SecurityHeadersMiddleware.__call__).parameters
         True
     """
 
-    async def dispatch(self, request: Any, call_next: Any) -> Any:
-        """Dispatch security headers middleware.
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Add response headers without buffering the response or creating another task.
 
         Args:
-            request (Any): Incoming request and its scoped state.
-            call_next (Any): Next handler in the middleware chain.
+            scope (Scope): Request metadata.
+            receive (Receive): Read an ASGI event.
+            send (Send): Forward an ASGI event.
 
         Returns:
-            Any: Response returned to the caller.
+            None.
 
         Raises:
             None.
         """
-        response = await call_next(request)
-        for name, value in MiddlewareHeader.SECURITY:
-            response.headers.setdefault(name, value)
-        if request.url.scheme == "https":
-            response.headers.setdefault(*MiddlewareHeader.STRICT_TRANSPORT_SECURITY)
-        return response
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def secure(message: Message) -> None:
+            """Keep any stricter response headers already set by the application.
+
+            Args:
+                message (Message): Outgoing response event.
+
+            Returns:
+                None.
+
+            Raises:
+                None.
+            """
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                for name, value in MiddlewareHeader.SECURITY:
+                    headers.setdefault(name, value)
+                if scope.get("scheme") == "https":
+                    headers.setdefault(*MiddlewareHeader.STRICT_TRANSPORT_SECURITY)
+            await send(message)
+
+        await self.app(scope, receive, secure)

@@ -14,7 +14,7 @@ Var:
 Example:
     >>> from middlewares.access.blacklist import BlacklistMiddleware
     >>> from inspect import signature
-    >>> 'request' in signature(BlacklistMiddleware.dispatch).parameters
+    >>> 'scope' in signature(BlacklistMiddleware.__call__).parameters
     True
 """
 
@@ -44,12 +44,12 @@ class BlacklistMiddleware(IAccessMiddleware):
         types (tuple): Types available for lookup by this component.
 
     Methods:
-        dispatch(request, call_next) (Any): Dispatch blacklist middleware.
+        None.
 
     Example:
         >>> from middlewares.access.blacklist import BlacklistMiddleware
         >>> from inspect import signature
-        >>> 'request' in signature(BlacklistMiddleware.dispatch).parameters
+        >>> 'scope' in signature(BlacklistMiddleware.__call__).parameters
         True
     """
 
@@ -89,30 +89,17 @@ class BlacklistMiddleware(IAccessMiddleware):
         Raises:
             None.
         """
-        if scope["type"] != "websocket":
-            await super().__call__(scope, receive, send)
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
             return
+        websocket = scope["type"] == "websocket"
         refusal = self._refusal(HTTPConnection(scope))
-        if refusal is not None:
+        if refusal is None:
+            await self.app(scope, receive, send)
+        elif websocket:
             await refuse_websocket(refusal, scope, receive, send)
-            return
-        await self.app(scope, receive, send)
-
-    async def dispatch(self, request: Any, call_next: Any) -> Any:
-        """Dispatch blacklist middleware.
-
-        Args:
-            request (Any): Incoming request and its scoped state.
-            call_next (Any): Next handler in the middleware chain.
-
-        Returns:
-            Any: Dispatch result for BlacklistMiddleware.
-
-        Raises:
-            None.
-        """
-        refusal = self._refusal(request)
-        return refusal if refusal is not None else await call_next(request)
+        else:
+            await refusal(scope, receive, send)
 
     def _refusal(self, connection: HTTPConnection) -> Response | None:
         """Return refusal for BlacklistMiddleware.

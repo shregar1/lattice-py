@@ -16,9 +16,11 @@ File:
     prune_logs.py: Delete HTTP transaction summaries past their retention period.
     reconcile_uploads.py: Audit PostgreSQL upload metadata against a single configured S3 bucket.
     release_identity.py: Expose the installed bundle identity only to authenticated readiness probes.
+    serve_release.py: Serve a validated release on loopback with bounded sockets.
     smoke_wheel.py: After a wheel install, run with python -I scripts/smoke_wheel.py.
     timer_metrics.py: Publish a systemd oneshot result for the Node Exporter textfile collector.
     verify_release.py: Deployment checks. Only the explicit staging commands create document records.
+    wrk_server.py: Serve one disposable loopback benchmark worker.
 
 Example:
     >>> from scripts import IScript
