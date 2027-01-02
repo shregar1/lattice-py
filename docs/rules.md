@@ -329,10 +329,11 @@ uv.lock  # Exact dependency versions
 </details>
 
 <details>
-<summary>.github (2)</summary>
+<summary>.github (3)</summary>
 
 ```text
 .github/workflows/checks.yml  # Automate checks
+.github/workflows/performance.yml  # Check HTTP load and compression
 .github/workflows/release.yml  # Automate release
 
 ```
@@ -874,7 +875,7 @@ models/middleware_log.py  # Provide middleware log definitions
 </details>
 
 <details>
-<summary>openspec (105)</summary>
+<summary>openspec (110)</summary>
 
 ```text
 openspec/changes/add-logging-middleware/.openspec.yaml  # Change metadata
@@ -960,6 +961,11 @@ openspec/changes/archive/2026-12-30-signed-request-context/design.md  # Implemen
 openspec/changes/archive/2026-12-30-signed-request-context/proposal.md  # Scope and motivation
 openspec/changes/archive/2026-12-30-signed-request-context/specs/runtime-lifecycle/spec.md  # Requirements and testable scenarios
 openspec/changes/archive/2026-12-30-signed-request-context/tasks.md  # Implementation checklist
+openspec/changes/close-parsing-and-ci-gaps/proposal.md  # Explain the parsing and CI fixes
+openspec/changes/close-parsing-and-ci-gaps/specs/document-upload/spec.md  # Specify malformed Word archive handling
+openspec/changes/close-parsing-and-ci-gaps/specs/release-operations/spec.md  # Specify the required CI checks
+openspec/changes/close-parsing-and-ci-gaps/specs/runtime-lifecycle/spec.md  # Specify the client address behind proxies
+openspec/changes/close-parsing-and-ci-gaps/tasks.md  # Track the parsing and CI fixes
 openspec/changes/define-mcp-tools/.openspec.yaml  # Change metadata
 openspec/changes/define-mcp-tools/design.md  # Implementation decisions
 openspec/changes/define-mcp-tools/proposal.md  # Scope and motivation

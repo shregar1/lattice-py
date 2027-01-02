@@ -99,8 +99,10 @@ def client_ip(request: HTTPConnection) -> str:
     except ValueError:
         return "unknown"
     trusted = trusted_proxies()
+    # A proxy may append its own header line. Repeated lines form one list in order.
+    chain = ",".join(request.headers.getlist("x-forwarded-for"))
     # Walk back through the forwarded chain only while each hop is a proxy we trust.
-    for hop in reversed(request.headers.get("x-forwarded-for", "").split(",")):
+    for hop in reversed(chain.split(",")):
         if not any(peer in network for network in trusted):
             break
         try:

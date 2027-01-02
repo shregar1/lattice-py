@@ -40,6 +40,15 @@ jobs:
           for locked in requirements.txt requirements-mcp.txt; do
             uvx --from pip-audit==2.10.1 pip-audit --require-hashes --disable-pip -r "$RUNNER_TEMP/bundle/$locked"
           done
+      - name: Audit optional and development dependencies for each tested Python
+        # CVE-2026-137940 has no fixed Pillow release. It needs ImageMath, which Lattice never calls.
+        # Remove the exception when a fixed version is available.
+        run: |
+          uv export --no-header --no-emit-project --locked --all-extras --format requirements-txt --output-file "$RUNNER_TEMP/requirements-all.txt" --quiet
+          # The audit skips pins meant for another interpreter.
+          for version in 3.11 3.13; do
+            uvx --python "$version" --from pip-audit==2.10.1 pip-audit --require-hashes --disable-pip --ignore-vuln CVE-2026-137940 -r "$RUNNER_TEMP/requirements-all.txt"
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: lattice-wheel
@@ -100,12 +109,13 @@ jobs:
             tools=/usr/lib/postgresql/17/bin/pg_dump
           fi
           dirname "$tools" >> "$GITHUB_PATH"
-      - run: make lint format-check
+      - run: make lint format-check check-docstrings
       - name: Run the full suite against the installed wheel outside the source tree
         run: |
           mkdir "$RUNNER_TEMP/wheel-tests"
           cp -R tests deploy pyproject.toml "$RUNNER_TEMP/wheel-tests/"
           (cd "$RUNNER_TEMP/wheel-tests" && "$GITHUB_WORKSPACE/.venv/bin/python" -I -m pytest -q -rs)
+          (cd "$RUNNER_TEMP/wheel-tests" && "$GITHUB_WORKSPACE/.venv/bin/python" -I -m pytest -q tests/adversarial_uploads.py)
           .venv/bin/python -I scripts/smoke_wheel.py
           .venv/bin/python -I -m scripts.simulation --strict
       - name: Check the minimal distribution
