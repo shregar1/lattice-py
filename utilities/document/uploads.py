@@ -25,7 +25,7 @@ import re
 import zlib
 from io import BytesIO
 from pathlib import PurePath
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 from constants.api.size import DOCUMENT_MAX_BYTES as MAX_DOCUMENT_BYTES
 from dependencies.exception import ExceptionDependency
@@ -103,7 +103,9 @@ def _has_plain_xml(archive: ZipFile) -> bool:
     """
     for item in archive.infolist():
         if item.filename.lower().endswith((".xml", ".rels")):
-            text = archive.read(item).replace(b"\x00", b"").upper()
+            # A plain read expands the whole stream, even past the declared size.
+            with archive.open(item) as part:
+                text = part.read(item.file_size).replace(b"\x00", b"").upper()
             if b"<!DOCTYPE" in text or b"<!ENTITY" in text:
                 return False
     return True
@@ -159,10 +161,15 @@ def verify_document_type(data: bytes, filename: str, *, allow_legacy_word: bool 
                     )
                     and not any(name.endswith("vbaproject.bin") for name in names)
                     and all(not (item.flag_bits & 1) for item in entries)
+                    # The Office format allows no other methods. Their decoders raise different errors.
+                    and all(item.compress_type in (ZIP_STORED, ZIP_DEFLATED) for item in entries)
+                    # Entries sharing one stream would repeat its decompression cost.
+                    and len({item.header_offset for item in entries}) == len(entries)
+                    and archive.testzip() is None
                     and _has_plain_xml(archive)
                 ):
                     return _DOCUMENT_TYPES[suffix]
-        except (BadZipFile, EOFError, RuntimeError, ValueError, zlib.error):
+        except (BadZipFile, EOFError, OverflowError, RuntimeError, ValueError, zlib.error):
             pass
     raise ExceptionDependency.create(
         BadInputException, "Unsupported document or file content does not match its extension"

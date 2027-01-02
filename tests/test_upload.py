@@ -12,6 +12,8 @@ Method:
     test_identity(client, role, expected) (None): Verify that identity.
     test_wrong_token_type(client) (None): Verify that wrong token type.
     test_invalid_uploads(client, files, status) (None): Verify that invalid uploads.
+    test_word_archives(client, method, damage, expected) (None): Verify that damaged Word archives are refused.
+    test_word_archive_understated_size() (None): Verify that an understated size cannot exhaust memory.
     test_file_size(client, extra, expected) (None): Verify that file size.
     test_error_envelope(client) (None): Verify that error envelope.
     test_production_requires_settings() (None): Verify that production requires settings.
@@ -30,7 +32,12 @@ Example:
 """
 
 import pytest
+import struct
+import tracemalloc
+import zlib
+from io import BytesIO
 from uuid import uuid4
+from zipfile import ZIP_BZIP2, ZIP_DEFLATED, ZIP_LZMA, ZIP_STORED, ZipFile
 
 from fastapi.testclient import TestClient
 
@@ -40,6 +47,7 @@ from constants.api.definition import APIDefinition, APIS
 from constants.api.size import DOCUMENT_MAX_BYTES
 from dtos.response.envelope import Envelope
 from scripts.simulation import __main__ as simulation
+from utilities.document.uploads import verify_document_type
 from utilities.hmac import DeviceHMAC
 
 
@@ -282,6 +290,124 @@ def test_invalid_uploads(client, files, status):
     assert r.status_code == status, r.text
     assert Envelope[dict].model_validate(r.json()).status == "FAILED"
     assert client.app.state.storage.writes == 0
+
+
+def _word_archive(method, damage=None):
+    """Return word archive.
+
+    Args:
+        method (int): ZIP compression method.
+        damage (str | None): Part of the archive to corrupt.
+
+    Returns:
+        bytes: Minimal Word archive.
+
+    Raises:
+        None.
+    """
+    output = BytesIO()
+    with ZipFile(output, "w", method) as archive:
+        archive.writestr("[Content_Types].xml", "<a/>" * 200)
+        archive.writestr("word/document.xml", "<b/>" * 200)
+        archive.writestr("word/media/image.png", b"image" * 200)
+        image = archive.getinfo("word/media/image.png").header_offset
+    data = bytearray(output.getvalue())
+    if damage in ("data", "image"):
+        header = image if damage == "image" else 0
+        name, extra = struct.unpack("<HH", data[header + 26 : header + 30])
+        start = header + 30 + name + extra + 9
+        data[start : start + 11] = bytes(byte ^ 0xFF for byte in data[start : start + 11])
+    if damage == "offset":
+        # A ZIP64 field can place the first entry beyond any addressable position.
+        entry = data.index(b"PK\x01\x02")
+        end = data.rindex(b"PK\x05\x06")
+        name = struct.unpack("<H", data[entry + 28 : entry + 30])[0]
+        field = struct.pack("<HHQ", 1, 8, 2**64 - 1)
+        data[end + 12 : end + 16] = struct.pack("<L", end - entry + len(field))
+        data[entry + 30 : entry + 32] = struct.pack("<H", len(field))
+        data[entry + 42 : entry + 46] = b"\xff" * 4
+        data[entry + 46 + name : entry + 46 + name] = field
+    if damage == "shared":
+        # Repeat the last entry. Its Unicode path field gives the copy a distinct name.
+        entry = data.rindex(b"PK\x01\x02")
+        end = data.rindex(b"PK\x05\x06")
+        name = struct.unpack("<H", data[entry + 28 : entry + 30])[0]
+        original = bytes(data[entry + 46 : entry + 46 + name])
+        path = struct.pack("<BL", 1, zlib.crc32(original)) + b"word/media/copy.png"
+        field = struct.pack("<HH", 0x7075, len(path)) + path
+        copy = data[entry : entry + 46 + name] + field
+        copy[30:32] = struct.pack("<H", len(field))
+        count, total, size = struct.unpack("<HHL", data[end + 8 : end + 16])
+        data[end + 8 : end + 16] = struct.pack("<HHL", count + 1, total + 1, size + len(copy))
+        data[end:end] = copy
+    return bytes(data)
+
+
+@pytest.mark.parametrize(
+    "method, damage, expected",
+    [
+        (ZIP_STORED, None, 201),
+        (ZIP_DEFLATED, None, 201),
+        (ZIP_DEFLATED, "data", 400),
+        (ZIP_DEFLATED, "offset", 400),
+        (ZIP_DEFLATED, "image", 400),
+        (ZIP_STORED, "image", 400),
+        (ZIP_DEFLATED, "shared", 400),
+        (ZIP_BZIP2, None, 400),
+        (ZIP_BZIP2, "data", 400),
+        (ZIP_LZMA, None, 400),
+        (ZIP_LZMA, "data", 400),
+    ],
+)
+def test_word_archives(client, method, damage, expected):
+    """Verify that damaged Word archives are refused.
+
+    Args:
+        client (Any): Client used to communicate with the underlying service.
+        method (int): ZIP compression method.
+        damage (str | None): Part of the archive to corrupt.
+        expected (int): HTTP status the upload must return.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
+    response = client.post(_url(), files={"file": ("a.docx", _word_archive(method, damage))})
+    assert response.status_code == expected, response.text
+    assert client.app.state.storage.writes == (expected == 201)
+
+
+def test_word_archive_understated_size():
+    """Verify that an understated size cannot exhaust memory.
+
+    Args:
+        None.
+
+    Returns:
+        None.
+
+    Raises:
+        None.
+    """
+    body = b"<b/>" * (16 * 1024 * 1024)
+    output = BytesIO()
+    with ZipFile(output, "w", ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", "<a/>")
+        archive.writestr("word/document.xml", body)
+    data = bytearray(output.getvalue())
+    # Declare 100 bytes with their matching checksum in the central directory.
+    entry = data.rindex(b"PK\x01\x02")
+    data[entry + 16 : entry + 20] = struct.pack("<L", zlib.crc32(body[:100]))
+    data[entry + 24 : entry + 28] = struct.pack("<L", 100)
+    tracemalloc.start()
+    try:
+        verify_document_type(bytes(data), "a.docx")
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 8 * 1024 * 1024
 
 
 @pytest.mark.parametrize(("extra", "expected"), [(0, 201), (1, 413)])
